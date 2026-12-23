@@ -1078,12 +1078,12 @@ async function start() {
 /* ============================================================ accesso con codice via email */
 function loginView(step = 1, email = '') {
   $('nav').innerHTML = ''; $('hdate').textContent = '';
-  $('app').innerHTML = `<div class="card f"><h2>Accedi</h2><p class="muted">Ti mandiamo un codice di 6 cifre via email. Nessuna password.</p>
+  $('app').innerHTML = `<div class="card f"><h2>Accedi</h2><p class="muted">Ti mandiamo un codice via email. Nessuna password.</p>
   ${step === 1 ? `<label><span class="lab">Email</span><input type="email" id="em" autocomplete="email" value="${esc(email)}"></label><div class="row" style="margin-top:14px"><button class="btn" id="send">Invia codice</button></div>`
-      : `<p>Codice inviato a <b>${esc(email)}</b>.</p><label><span class="lab">Codice</span><input type="text" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label><div class="row" style="margin-top:14px"><button class="btn" id="ver">Entra</button><button class="btn sec" id="re">Cambia email</button></div>`}
+      : `<p>Codice inviato a <b>${esc(email)}</b>.</p><label><span class="lab">Codice</span><input type="text" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label><div class="row" style="margin-top:14px"><button class="btn" id="ver">Entra</button><button class="btn sec" id="re">Cambia email</button></div>`}
   <p class="err" id="lerr"></p></div>`;
   if (step === 1) $('send').onclick = async () => { const e = $('em').value.trim(); if (!e) return; const { error } = await db.auth.signInWithOtp({ email: e, options: { shouldCreateUser: true } }); if (error) $('lerr').textContent = error.message; else loginView(2, e); };
-  else { $('re').onclick = () => loginView(1, email); $('ver').onclick = async () => { const { error } = await db.auth.verifyOtp({ email, token: $('otp').value.trim(), type: 'email' }); if (error) $('lerr').textContent = 'Codice non valido o scaduto'; else location.reload(); }; }
+  else { $('re').onclick = () => loginView(1, email); $('ver').onclick = async () => { const { error } = await db.auth.verifyOtp({ email, token: $('otp').value.replace(/\D/g, ''), type: 'email' }); if (error) $('lerr').textContent = 'Codice non valido o scaduto'; else location.reload(); }; }
 }
 
 /* ============================================================ dati */
