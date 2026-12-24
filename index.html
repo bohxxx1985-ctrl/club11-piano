@@ -535,6 +535,24 @@ function buildWeek(p, w) {
 /* ============================================================ attività: abbinamento previsto / fatto */
 const RIDE = /Ride|Cycling|Bike/i, STRENGTH = /Weight|Strength/i;
 const isRide = a => RIDE.test(a.type || '');
+/* stessa uscita registrata due volte (es. Zwift e orologio Garmin): si tiene quella con la potenza,
+   prendendo la FC dall'altra se manca */
+const tmin = a => { const m = /T(\d\d):(\d\d)/.exec(a.start_local || ''); return m ? +m[1] * 60 + +m[2] : null; };
+function dedupActivities(acts) {
+  const out = [], rides = acts.filter(isRide).sort((a, b) => (a.start_local || '').localeCompare(b.start_local || ''));
+  const drop = new Set();
+  for (let i = 0; i < rides.length; i++) for (let j = i + 1; j < rides.length; j++) {
+    const a = rides[i], b = rides[j]; if (a.date !== b.date || drop.has(a.id) || drop.has(b.id)) continue;
+    const ta = tmin(a), tb = tmin(b); if (ta == null || tb == null) continue;
+    const overlap = Math.min(ta + (a.minutes || 0), tb + (b.minutes || 0)) - Math.max(ta, tb);
+    if (overlap < Math.min(a.minutes || 0, b.minutes || 0) * .6) continue;
+    const keep = (b.avg_w && !a.avg_w) || (!!b.avg_w === !!a.avg_w && (b.load || 0) > (a.load || 0)) ? b : a, other = keep === a ? b : a;
+    if (!keep.avg_hr && other.avg_hr) keep.avg_hr = other.avg_hr;
+    drop.add(other.id);
+  }
+  for (const a of acts) if (!drop.has(a.id)) out.push(a);
+  return out;
+}
 const rpeLoad = (min, rpe) => Math.round(min / 60 * (rpe / 10) ** 2 * 110);
 /* restituisce le modifiche da applicare alle sedute del giorno */
 function matchDay(sessions, acts) {
@@ -740,7 +758,7 @@ async function syncAthlete(db, iv, aid, opt = {}) {
   const al = await iv.get(`/athlete/${iid}/activities?oldest=${from}&newest=${today}`);
   if (Array.isArray(al) && al.length) await db.upsert('activities', al.map(a => mapActivity(aid, a)), 'athlete_id,id');
   const W = {}; (await db.select('wellness', { eq: { athlete_id: aid }, gte: { date: from } })).forEach(w => W[w.date] = w);
-  const acts = await db.select('activities', { eq: { athlete_id: aid }, gte: { date: from } });
+  const acts = dedupActivities(await db.select('activities', { eq: { athlete_id: aid }, gte: { date: from } }));
   const [plan] = await db.select('plans', { eq: { athlete_id: aid, status: 'attivo' } });
   const out = { today, wellness: wl?.length || 0, activities: al?.length || 0, log };
   if (!plan) { await db.update('athletes', { last_sync: new Date().toISOString(), sync_error: null }, { id: aid }); out.note = 'Nessun piano attivo'; return out; }
@@ -1106,7 +1124,7 @@ async function loadAthlete(aid) {
   const plan = plans.find(x => x.status === 'attivo') || null, draft = plans.find(x => x.status === 'bozza') || null;
   const ses = plan ? await db.select('sessions', { eq: { plan_id: plan.id } }) : [];
   const Wm = {}; W.forEach(w => Wm[w.date] = w);
-  return { ath: ath || {}, p: p || {}, plan, draft, plans, ses, W: Wm, acts, ck: Object.fromEntries(ck.map(c => [c.date, c])), decs: Object.fromEntries(decs.map(d => [d.date, d])), ftpH: ftpH.sort((a, b) => a.date.localeCompare(b.date)), alerts };
+  return { ath: ath || {}, p: p || {}, plan, draft, plans, ses, W: Wm, acts: dedupActivities(acts), ck: Object.fromEntries(ck.map(c => [c.date, c])), decs: Object.fromEntries(decs.map(d => [d.date, d])), ftpH: ftpH.sort((a, b) => a.date.localeCompare(b.date)), alerts };
 }
 const sortS = l => l.sort((a, b) => a.date.localeCompare(b.date) || 'MPS'.indexOf(a.slot) - 'MPS'.indexOf(b.slot));
 
