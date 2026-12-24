@@ -1071,8 +1071,17 @@ async function start() {
     sb.auth.onAuthStateChange((e) => { if (e === 'SIGNED_OUT') location.reload(); });
   }
   [prof] = await db.select('profiles', { eq: { id: me } });
+  if (!prof) throw new Error('Profilo non trovato nel database (tabella profiles vuota per questo utente).');
   ui.tab = ui.tab || (prof?.is_coach ? 'avvisi' : 'oggi');
   render();
+}
+async function boot() {
+  try { await start(); }
+  catch (e) {
+    console.error(e);
+    $('app').innerHTML = `<div class="card"><h3>Errore all'avvio</h3><p class="err">${esc(e.message || e)}</p><p class="small muted">Manda uno screenshot di questo messaggio.</p><div class="row"><button class="btn sec" onclick="location.reload()">Riprova</button>${db?.auth ? '<button class="btn sec" id="lo">Esci</button>' : ''}</div></div>`;
+    if ($('lo')) $('lo').onclick = async () => { await db.auth.signOut(); location.reload(); };
+  }
 }
 
 /* ============================================================ accesso con codice via email */
@@ -1553,7 +1562,7 @@ document.addEventListener('click', async e => {
   if (r !== 'keep') render();
 });
 
-start();
+boot();
 
 </script>
 </body>
