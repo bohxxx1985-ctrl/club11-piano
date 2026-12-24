@@ -1370,15 +1370,15 @@ async function vAlerts() {
   return h;
 }
 async function vAthletes() {
-  const ps = (await db.select('profiles', { eq: { coach_id: me } })).filter(p => p.id !== me);
+  const ps = await db.select('profiles', { eq: { coach_id: me } });
   const ids = ps.map(p => p.id);
   const [aths, decs, al, plans] = await Promise.all([db.select('athletes', { in: { id: ids } }), db.select('decisions', { eq: { date: today } }), db.select('alerts', { eq: { resolved: false } }), db.select('plans', { eq: { status: 'attivo' } })]);
   let h = `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:30px">Atleti</h2><span class="small muted">Codice invito <b style="color:var(--lime)">${esc(prof.invite_code || '–')}</b></span></div>`;
-  if (!ps.length) h += `<div class="card"><p>Ancora nessun atleta. Dai il codice invito <b>${esc(prof.invite_code || '')}</b> ai tuoi atleti: lo inseriscono al primo accesso.</p></div>`;
-  ps.sort((a, b) => (a.name || '').localeCompare(b.name || '')).forEach(p => {
+  if (ps.length <= 1) h += `<div class="card"><p>Ancora nessun atleta. Dai il codice invito <b>${esc(prof.invite_code || '')}</b> ai tuoi atleti: lo inseriscono al primo accesso.</p></div>`;
+  ps.sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : (a.name || '').localeCompare(b.name || ''))).forEach(p => {
     const a = aths.find(x => x.id === p.id) || {}, d = decs.find(x => x.athlete_id === p.id), n = al.filter(x => x.athlete_id === p.id).length, pl = plans.find(x => x.athlete_id === p.id);
     const wk = pl ? (pl.weeks || []).findIndex(w => today >= w.start && today <= addDays(w.start, 6)) + 1 : 0;
-    h += `<button class="lst" data-open="${p.id}"><div class="row" style="justify-content:space-between"><h3><span class="pill" style="background:${d ? SEMC[d.sem] : 'var(--bd)'}"></span>${esc(p.name || p.email)}</h3>${n ? `<span class="tag hl">${n} avvisi</span>` : ''}</div>
+    h += `<button class="lst" data-open="${p.id}"><div class="row" style="justify-content:space-between"><h3><span class="pill" style="background:${d ? SEMC[d.sem] : 'var(--bd)'}"></span>${esc(p.name || p.email)}${p.id === me ? ' <small class="small muted">(tu)</small>' : ''}</h3>${n ? `<span class="tag hl">${n} avvisi</span>` : ''}</div>
     <div class="small muted" style="margin-top:6px">${d ? `Prontezza ${d.score ?? '–'} · ` : ''}${pl ? `${esc(TEMPLATES[pl.template]?.nome || pl.template)} · sett. ${wk}/${(pl.weeks || []).length}` : 'Nessun piano'} · FTP ${a.ftp || '–'}${!a.consent_coach ? ' · <span class="warn">dati non condivisi</span>' : ''}${!a.connected ? ' · Intervals non collegato' : ''}</div></button>`;
   });
   return h;
