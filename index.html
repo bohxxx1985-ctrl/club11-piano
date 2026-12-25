@@ -670,12 +670,29 @@ function trainSig(today, sessions, acts) {
   return { efNow, efPct, lastDec, keysOk: k14.filter(x => x.ok).length, keysTot: k14.length, keysFail7: keys.filter(x => !x.ok && x.d >= addDays(today, -7)).length, acwr, score };
 }
 
+/* ============================================================ fabbisogno di sonno
+   Stima personale per la notte che finisce la mattina di `date`, con la logica di Garmin Sleep Coach:
+   età, carico del giorno prima, debito delle 3 notti precedenti, HRV sotto la norma. Sempre tra 7 e 9 ore. */
+function sleepNeed(date, W, acts = [], age = null) {
+  const base = !age ? 8 : age < 35 ? 8 : age < 65 ? 8 - (age - 35) / 30 * .5 : 7.5;
+  const y = addDays(date, -1);
+  const L = acts.filter(a => a.date === y).reduce((t, a) => t + (a.rpe && !isRide(a) ? rpeLoad(a.minutes, a.rpe) : (a.load || 0)), 0);
+  const load = clamp((L - 60) / 120 * .5, 0, .5);
+  const prev = [1, 2, 3].map(i => W[addDays(date, -i)]?.sleep_secs).filter(x => x > 0).map(x => x / 3600);
+  const debt = prev.length ? clamp(avg(prev.map(h => Math.max(0, base - h))) * .33, 0, .75) : 0;
+  const h28 = Array.from({ length: 28 }, (_, i) => W[addDays(y, -1 - i)]?.hrv).filter(x => x > 0), hy = W[y]?.hrv;
+  let hrvAdj = 0; if (hy > 0 && h28.length >= 7) { const m = avg(h28), sd = Math.sqrt(avg(h28.map(x => (x - m) ** 2))); if (hy < m - Math.max(sd, m * .07)) hrvAdj = 1 / 6; }
+  const need = clamp(Math.round((base + load + debt + hrvAdj) * 6) / 6, 7, 9);
+  return { need, base: Math.round(base * 6) / 6, load: Math.round(load * 60), debt: Math.round(debt * 60), hrv: Math.round(hrvAdj * 60) };
+}
+const fmH = h => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+
 /* ============================================================ prontezza */
 const RW = { hrv: .15, hrv7: .15, sleep: .15, sleep3: .1, hrs: .05, fc: .1, forma: .1, risp: .1, dom: .1 };
-const RL = { hrv: 'HRV della notte', hrv7: 'HRV andamento 7 giorni', sleep: 'Sonno stanotte', sleep3: 'Sonno ultime 3 notti', hrs: 'Ore dormite', fc: 'FC a riposo', forma: 'Forma (carico recente)', risp: 'Risposta all\'allenamento', dom: 'Domande del mattino' };
+const RL = { hrv: 'HRV della notte', hrv7: 'HRV andamento 7 giorni', sleep: 'Sonno stanotte', sleep3: 'Sonno ultime 3 notti', hrs: 'Ore dormite su fabbisogno', fc: 'FC a riposo', forma: 'Forma (carico recente)', risp: 'Risposta all\'allenamento', dom: 'Domande del mattino' };
 const QS = [['sonno', 'Qualità del sonno', 'pessima', 'ottima'], ['energia', 'Energia', 'a pezzi', 'fresco'], ['gambe', 'Gambe', 'doloranti', 'sciolte'], ['stress', 'Stress lavoro e vita', 'altissimo', 'rilassato']];
 /* W: oggetto data → riga di benessere (hrv, rhr, sleep_secs, sleep_score, respiration, ctl, atl) */
-function readiness(today, W, checkin, sig) {
+function readiness(today, W, checkin, sig, opt = {}) {
   const d = W[today] || {}, prev = n => Array.from({ length: n }, (_, i) => W[addDays(today, -1 - i)]).filter(Boolean);
   const comp = {}, info = {};
   const h28 = prev(28).map(x => x.hrv).filter(x => x > 0);
@@ -686,9 +703,10 @@ function readiness(today, W, checkin, sig) {
     comp.hrv7 = clamp(a7 >= lo ? 100 : 100 - (lo - a7) / (lo * .1) * 50, 0, 100);
     Object.assign(info, { hrvLo: Math.round(lo), hrvHi: Math.round(hi), hrv7: Math.round(a7), hrvLow7: l7.filter(x => x < lo).length });
   }
-  const sc = x => x?.sleep_score > 0 ? +x.sleep_score : x?.sleep_secs > 0 ? clamp(x.sleep_secs / 3600 / 8 * 100, 0, 100) : null;
+  const need = opt.need || 8; info.need = need;
+  const sc = x => x?.sleep_score > 0 ? +x.sleep_score : x?.sleep_secs > 0 ? clamp(x.sleep_secs / 3600 / need * 100, 0, 100) : null;
   if (sc(d) != null) { comp.sleep = sc(d); const s3 = [d, ...prev(2)].map(sc).filter(x => x != null); comp.sleep3 = avg(s3); info.sleep3 = Math.round(comp.sleep3); }
-  if (d.sleep_secs > 0 && d.sleep_score > 0) comp.hrs = clamp(d.sleep_secs / 3600 / 8 * 100, 0, 100);
+  if (d.sleep_secs > 0 && d.sleep_score > 0) comp.hrs = clamp(d.sleep_secs / 3600 / need * 100, 0, 100);
   const r7 = prev(7).map(x => x.rhr).filter(x => x > 0);
   if (d.rhr > 0 && r7.length >= 3) { const a = avg(r7); comp.fc = clamp(100 - Math.max(0, d.rhr - a) * 10, 0, 100); info.rhrAvg = Math.round(a); }
   const fw = d.ctl != null ? d : prev(1)[0];
@@ -867,7 +885,7 @@ async function syncAthlete(db, iv, aid, opt = {}) {
   }
 
   /* 4. decisione del mattino */
-  const r = readiness(today, W, checkin, sig);
+  const r = readiness(today, W, checkin, sig, { need: sleepNeed(today, W, acts, ath.questionnaire?.age).need });
   const todaySes = ses.filter(s => s.date === today);
   const started = todaySes.some(s => s.status === 'fatta');
   const lastAct = acts.filter(a => a.date < today).map(a => a.date).sort().pop() || null;
@@ -1337,7 +1355,7 @@ function semCard(dec, d, compact) {
 function nightCard(d) {
   const w = d.W[today]; if (!w) return '';
   const t = (v, l) => `<div><b>${v ?? '–'}</b><span>${l}</span></div>`;
-  return `<div class="card"><h3>Stanotte</h3><div class="night">${t(w.hrv ? Math.round(w.hrv) : null, 'HRV ms')}${t(w.sleep_score ? Math.round(w.sleep_score) : null, 'Punteggio sonno')}${t(w.sleep_secs ? (w.sleep_secs / 3600).toFixed(1) : null, 'Ore dormite')}${t(w.rhr ? Math.round(w.rhr) : null, 'FC riposo')}</div>${w.respiration ? `<div class="small muted" style="margin-top:6px">Respirazione notturna ${w.respiration} atti/min</div>` : ''}<div class="small muted" style="margin-top:6px">Dati dal tuo dispositivo (es. Garmin) tramite Intervals.icu</div></div>`;
+  return `<div class="card"><h3>Stanotte</h3><div class="night">${t(w.hrv ? Math.round(w.hrv) : null, 'HRV ms')}${t(w.sleep_score ? Math.round(w.sleep_score) : null, 'Punteggio sonno')}${t(w.sleep_secs ? (w.sleep_secs / 3600).toFixed(1) : null, 'Ore dormite')}${t(w.rhr ? Math.round(w.rhr) : null, 'FC riposo')}</div>${w.respiration ? `<div class="small muted" style="margin-top:6px">Respirazione notturna ${w.respiration} atti/min</div>` : ''}${(() => { const n = sleepNeed(today, d.W, d.acts, d.ath.questionnaire?.age), h = w.sleep_secs ? w.sleep_secs / 3600 : null; const ex = [n.load ? `+${n.load}' per il carico di ieri` : '', n.debt ? `+${n.debt}' di debito di sonno` : '', n.hrv ? `+${n.hrv}' per HRV bassa` : ''].filter(Boolean).join(', '); return `<div class="msg" style="margin-top:10px">Fabbisogno stimato stanotte: <b>${fmH(n.need)}</b>${h ? ` · dormito ${fmH(h)} (${h >= n.need ? 'coperto' : 'mancano ' + Math.round((n.need - h) * 60) + "'"})` : ''}<br><span class="small muted">Base per età ${fmH(n.base)}${ex ? ', ' + ex : ''}</span></div>`; })()}<div class="small muted" style="margin-top:6px">Dati dal tuo dispositivo (es. Garmin) tramite Intervals.icu</div></div>`;
 }
 function checkinCard(d, ro) {
   const c = d.ck[today]; const q = ro ? (c?.answers || {}) : { ...(c?.answers || {}), ...ui.q }, ill = ro ? !!c?.ill : (ui.ill || !!c?.ill);
@@ -1389,22 +1407,23 @@ function trendsCard(d) {
   if (hb.length >= 3) { const m = avgA(hb), sd = Math.sqrt(avgA(hb.map(x => (x - m) ** 2))); hrvN = [m - Math.max(sd, m * .07), m + Math.max(1.5 * sd, m * .12)]; }
   const r28 = hist(28).map(w => w.rhr).filter(x => x > 0), rb = r28.length >= 5 ? r28 : days.map(x => d.W[x]?.rhr).filter(x => x > 0);
   const rhrN = rb.length >= 3 ? [avgA(rb) - 4, avgA(rb) + 3] : null;
-  const chart = (k, label, unit, f, norm, upGood, dec) => {
+  const chart = (k, label, unit, f, normA, upGood, dec) => {
+    const nAt = i => typeof normA === 'function' ? normA(i) : normA, norm = typeof normA === 'function' ? null : normA;
     const v = days.map(x => d.W[x]?.[k]).map(x => x == null || x <= 0 ? null : f(x)), P = v.map((y, i) => ({ i, y })).filter(p => p.y != null);
     if (!P.length) return '';
-    const vals = P.map(p => p.y).concat(norm || []), mn = Math.min(...vals) * .94, mx = Math.max(...vals) * 1.04, W0 = 340, H = 86;
+    const vals = P.map(p => p.y).concat(...days.map((_, i) => nAt(i) || [])), mn = Math.min(...vals) * .94, mx = Math.max(...vals) * 1.04, W0 = 340, H = 86;
     const x = i => 18 + i * (W0 - 36) / 6, y = t => 8 + (H - 28) * (1 - (t - mn) / ((mx - mn) || 1));
-    const bad = t => norm && (upGood ? t < norm[0] : t > norm[1]);
+    const bad = (t, i) => { const n = nAt(i); return n && (upGood ? t < n[0] : t > n[1]); };
     const fmt = t => dec ? t.toFixed(1) : Math.round(t), last = v[6];
     return `<div style="margin-top:12px"><div class="lab" style="display:flex;justify-content:space-between"><span>${label}</span><b style="color:var(--fg);font-weight:500">${last != null ? fmt(last) + ' ' + unit : '–'}</b></div>
     <svg viewBox="0 0 ${W0} ${H}" width="100%" role="img" aria-label="${label}: ${P.map(p => GG[dow(days[p.i])] + ' ' + fmt(p.y)).join(', ')}" style="font:10px var(--fm)">
-    ${norm ? `<rect x="8" y="${y(norm[1])}" width="${W0 - 16}" height="${Math.max(2, y(norm[0]) - y(norm[1]))}" rx="4" fill="var(--g)" opacity=".1"/>` : ''}
+    ${norm ? `<rect x="8" y="${y(norm[1])}" width="${W0 - 16}" height="${Math.max(2, y(norm[0]) - y(norm[1]))}" rx="4" fill="var(--g)" opacity=".1"/>` : typeof normA === 'function' ? days.map((_, i) => { const n = nAt(i), w = (W0 - 36) / 6; return n ? `<rect x="${x(i) - w / 2 + 1}" y="${y(n[1])}" width="${w - 2}" height="${Math.max(2, y(n[0]) - y(n[1]))}" rx="3" fill="var(--g)" opacity=".1"/>` : ''; }).join('') : ''}
     <polyline points="${P.map(p => x(p.i) + ',' + y(p.y)).join(' ')}" fill="none" stroke="#5c6670" stroke-width="2" stroke-linejoin="round"/>
-    ${P.map(p => `<circle cx="${x(p.i)}" cy="${y(p.y)}" r="${p.i === 6 ? 6 : 4}" fill="${bad(p.y) ? '#f0997b' : 'var(--g)'}" stroke="${p.i === 6 ? 'var(--fg)' : 'var(--sf)'}" stroke-width="2"><title>${ddmm(days[p.i])}: ${fmt(p.y)} ${unit}</title></circle>`).join('')}
+    ${P.map(p => `<circle cx="${x(p.i)}" cy="${y(p.y)}" r="${p.i === 6 ? 6 : 4}" fill="${bad(p.y, p.i) ? '#f0997b' : 'var(--g)'}" stroke="${p.i === 6 ? 'var(--fg)' : 'var(--sf)'}" stroke-width="2"><title>${ddmm(days[p.i])}: ${fmt(p.y)} ${unit}</title></circle>`).join('')}
     ${days.map((dd, i) => `<text x="${x(i)}" y="${H - 3}" text-anchor="middle" fill="${i === 6 ? 'var(--fg)' : 'var(--mu)'}">${GG[dow(dd)].slice(0, 2)}${v[i] != null ? ' ' + fmt(v[i]) : ''}</text>`).join('')}</svg></div>`;
   };
-  return `<div class="card"><h3>Ultimi 7 giorni</h3>${chart('hrv', 'HRV notturna', 'ms', x => x, hrvN, true)}${chart('rhr', 'FC a riposo', 'bpm', x => x, rhrN, false)}${chart('sleep_secs', 'Ore dormite', 'h', x => x / 3600, [7, 9], true, true)}
-  <p class="small muted" style="margin:8px 0 0">Fascia verde: la tua norma. Punti verdi nella norma, rosa fuori norma. Cerchiato: oggi.</p></div>`;
+  return `<div class="card"><h3>Ultimi 7 giorni</h3>${chart('hrv', 'HRV notturna', 'ms', x => x, hrvN, true)}${chart('rhr', 'FC a riposo', 'bpm', x => x, rhrN, false)}${chart('sleep_secs', 'Ore dormite', 'h', x => x / 3600, i => [sleepNeed(days[i], d.W, d.acts, d.ath.questionnaire?.age).need - .25, 9], true, true)}
+  <p class="small muted" style="margin:8px 0 0">Fascia verde: la tua norma. Per il sonno parte dal fabbisogno stimato di ogni notte (età, carico del giorno prima, debito di sonno, HRV), con 15 minuti di tolleranza. Punti verdi nella norma, rosa fuori norma. Cerchiato: oggi.</p></div>`;
 }
 function vToday(d, coachView) {
   const dec = d.decs[today];
