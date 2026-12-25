@@ -221,6 +221,11 @@ textarea{width:100%;min-height:70px}
 <main id="app"><p class="muted">Caricamento…</p></main>
 <nav><div id="nav"></div></nav>
 <script type="module">
+/* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
+const APP_VERSION = '1.1.0';
+const APP_DATE = '25/12/2026';
+const SERVER_VERSION = '1.1.0';
+
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
 
@@ -1138,6 +1143,7 @@ async function makeDemo() {
     fn: async (action, b = {}) => {
       const aid = b.athlete_id || demo.as, iv = ivs[aid];
       switch (action) {
+        case 'version': return { version: SERVER_VERSION };
         case 'sync': return syncAthlete(db, iv, aid, { today: demo.today, hour: 9, force: b.force });
         case 'connect': await db.update('athletes', { connected: true, intervals_id: b.intervals_id }, { id: aid }); return { ok: true, name: 'Demo' };
         case 'disconnect': await db.update('athletes', { connected: false }, { id: aid }); return { ok: true };
@@ -1213,6 +1219,7 @@ async function start() {
   render();
 }
 async function boot() {
+  checkUpdate();
   try { await start(); }
   catch (e) {
     console.error(e);
@@ -1227,7 +1234,7 @@ function loginView(step = 1, email = '') {
   $('app').innerHTML = `<div class="card f"><h2>Accedi</h2><p class="muted">Ti mandiamo un codice via email. Nessuna password.</p>
   ${step === 1 ? `<label><span class="lab">Email</span><input type="email" id="em" autocomplete="email" value="${esc(email)}"></label><div class="row" style="margin-top:14px"><button class="btn" id="send">Invia codice</button></div>`
       : `<p>Codice inviato a <b>${esc(email)}</b>.</p><label><span class="lab">Codice</span><input type="text" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label><div class="row" style="margin-top:14px"><button class="btn" id="ver">Entra</button><button class="btn sec" id="re">Cambia email</button></div>`}
-  <p class="err" id="lerr"></p></div>`;
+  <p class="err" id="lerr"></p></div>${verLine()}`;
   if (step === 1) $('send').onclick = async () => { const e = $('em').value.trim(); if (!e) return; const { error } = await db.auth.signInWithOtp({ email: e, options: { shouldCreateUser: true } }); if (error) $('lerr').textContent = error.message; else loginView(2, e); };
   else { $('re').onclick = () => loginView(1, email); $('ver').onclick = async () => { const { error } = await db.auth.verifyOtp({ email, token: $('otp').value.replace(/\D/g, ''), type: 'email' }); if (error) $('lerr').textContent = 'Codice non valido o scaduto'; else location.reload(); }; }
 }
@@ -1254,6 +1261,26 @@ const INVITE = (() => {
   try { if (c) localStorage.setItem('c11_invito', c); return c || localStorage.getItem('c11_invito') || ''; } catch (_) { return c; }
 })();
 let inviteTried = false;
+/* controllo aggiornamenti: legge il file pubblicato saltando la copia salvata dal telefono */
+let newVersion = null, lastCheck = 0;
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+async function checkUpdate() {
+  if (DEMO || Date.now() - lastCheck < 6e4) return; lastCheck = Date.now();
+  try {
+    const t = await (await fetch(location.pathname + '?controllo=' + Date.now(), { cache: 'no-store' })).text();
+    const v = /const APP_VERSION = '([\d.]+)'/.exec(t)?.[1];
+    if (v && newer(v, APP_VERSION)) { newVersion = v; showUpdate(); }
+  } catch (_) { /* senza rete: si riprova alla prossima apertura */ }
+}
+function showUpdate() {
+  if ($('upd')) return;
+  const e = document.createElement('div'); e.id = 'upd'; e.className = 'demob'; e.style.margin = '14px 16px 0';
+  e.innerHTML = `<div class="row" style="justify-content:space-between"><span>Disponibile la versione <b>${esc(newVersion)}</b></span><button class="btn" id="updb">Aggiorna</button></div>`;
+  $('app').before(e);
+  $('updb').onclick = async () => { $('updb').disabled = true; try { await fetch(location.href, { cache: 'reload' }); } catch (_) { } location.reload(); };
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+const verLine = () => `<p class="small muted" style="text-align:center;margin:18px 0 4px">CLUB 11 Piano · beta ${APP_VERSION} del ${APP_DATE}</p>`;
 const inviteLink = () => `${location.origin}${location.pathname}?invito=${encodeURIComponent(prof.invite_code || '')}`;
 const inviteText = () => `Ciao! Ti invito su CLUB 11 Piano, l'app per il tuo piano di allenamento in bici.
 
@@ -1550,7 +1577,13 @@ async function vProfile() {
     h += `<div class="card"><h3>Privacy</h3><p class="small">Dati sulla salute: ${a.consent_health ? 'consenso dato il ' + new Date(a.consent_health).toLocaleDateString('it-IT') : 'nessun consenso'} · Condivisione con il coach: ${a.consent_coach ? 'sì' : 'no'}</p>
     <div class="row">${a.consent_coach ? '<button class="btn sec" data-act="revoke_coach">Revoca condivisione col coach</button>' : a.consent_health ? '<button class="btn sec" data-act="give_coach">Condividi con il coach</button>' : ''}<button class="btn sec" data-act="delete_me">Elimina account e dati</button></div></div>`;
   }
+  if (prof.is_coach) {
+    let sv = null, se = null; try { sv = (await fn('version')).version; } catch (e) { se = e.message || String(e); }
+    const old = se && /sconosciuta/i.test(se);
+    h += `<div class="card"><h3>Versione</h3><p>App <b>${APP_VERSION}</b> <span class="small muted">del ${APP_DATE}</span></p><p>Server ${sv ? `<b>${esc(sv)}</b> ${newer(SERVER_VERSION, sv) ? `<span class="warn">da aggiornare alla ${SERVER_VERSION}</span>` : '<span class="ok">aggiornato</span>'}` : old ? `<span class="warn">versione precedente: aggiorna la funzione c11 alla ${SERVER_VERSION}</span>` : `<span class="muted">non verificato (${esc(se)})</span>`}</p></div>`;
+  }
   h += DEMO ? '' : `<button class="btn sec" data-act="logout">Esci</button>`;
+  h += verLine();
   return h;
 }
 
