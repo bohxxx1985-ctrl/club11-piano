@@ -222,9 +222,9 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const APP_DATE = '25/12/2026';
-const SERVER_VERSION = '1.1.0';
+const SERVER_VERSION = '1.2.0';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
@@ -1001,7 +1001,9 @@ async function syncAthlete(db, iv, aid, opt = {}) {
 
 async function pushToday(db, iv, ath, ses, today) {
   const iid = ath.intervals_id, res = { sent: 0, removed: 0 };
-  const go = ses.filter(s => s.date === today && s.status === 'prevista' && BIKE.has(s.type) && s.type !== 'GARA');
+  /* solo il piano attivo: le sedute di un piano sostituito non partono, e se già inviate vengono tolte */
+  const [plan] = await db.select('plans', { eq: { athlete_id: ath.id, status: 'attivo' } }), mine = s => plan && s.plan_id === plan.id;
+  const go = ses.filter(s => mine(s) && s.date === today && s.status === 'prevista' && BIKE.has(s.type) && s.type !== 'GARA');
   const ev = [];
   for (const s of go) {
     const body = { category: 'WORKOUT', start_date_local: `${today}T00:00:00`, type: 'Ride', name: `C11 · ${NOME[s.type]}${s.variant === 'ridotta' ? ' (ridotta)' : ''}`, description: toIntervals(s, ath.ftp), moving_time: (s.min || 60) * 60, external_id: `c11-${s.id}` };
@@ -1010,7 +1012,7 @@ async function pushToday(db, iv, ath, ses, today) {
   }
   if (ev.length) { await iv.post(`/athlete/${iid}/events/bulk?upsert=true`, ev.map(x => x.body)); for (const x of ev) { x.s.push_hash = x.h; x.s.pushed_date = today; await db.update('sessions', { push_hash: x.h, pushed_date: today }, { id: x.s.id }); } res.sent = ev.length; }
   /* sedute già inviate oggi ma poi spostate, annullate o saltate */
-  const gone = ses.filter(s => s.pushed_date === today && (s.date !== today || !['prevista', 'fatta'].includes(s.status)));
+  const gone = ses.filter(s => s.pushed_date === today && (s.date !== today || !['prevista', 'fatta'].includes(s.status) || (s.status === 'prevista' && !mine(s))));
   if (gone.length) { await iv.put(`/athlete/${iid}/events/bulk-delete`, gone.map(s => ({ external_id: `c11-${s.id}` }))); for (const s of gone) { s.pushed_date = null; s.push_hash = null; await db.update('sessions', { pushed_date: null, push_hash: null }, { id: s.id }); } res.removed = gone.length; }
   return res;
 }
@@ -1041,6 +1043,26 @@ async function resolveDecision(db, iv, aid, date, approve, by) {
   const [ath] = await db.select('athletes', { eq: { id: aid } });
   const ses = await db.select('sessions', { eq: { athlete_id: aid }, gte: { date: addDays(date, -1) }, lte: { date: addDays(date, 7) } });
   return pushToday(db, iv, ath, ses, date);
+}
+
+/* curva di potenza da Intervals: migliori valori delle ultime 8 settimane e delle 8 precedenti */
+const CURVE_D = [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 420, 480, 600, 720, 900, 1200, 1800, 2400, 3000, 3600, 5400, 7200, 10800];
+async function powerCurve(iv, iid, today) {
+  const R = [[addDays(today, -55), today], [addDays(today, -111), addDays(today, -56)]], ids = R.map(r => `r.${r[0]}.${r[1]}`);
+  const best = [{}, {}]; let err = null, ok = 0;
+  /* strada e rulli possono avere curve separate: per ogni durata si tiene il valore migliore */
+  for (const type of ['Ride', 'VirtualRide']) {
+    try {
+      const j = await iv.get(`/athlete/${iid}/power-curves?type=${type}&curves=${ids.join(',')}`), list = Array.isArray(j) ? j : j?.list || []; ok++;
+      ids.forEach((id, k) => {
+        const c = list.find(x => x.id === id) || (list.some(x => ids.includes(x.id)) ? null : list[k]); if (!c) return;
+        const secs = c.secs || [], v = c.values || c.watts || [];
+        CURVE_D.forEach(d => { const i = secs.findIndex(s => s >= d); if (i < 0 || !(v[i] > 0) || secs[i] > d * 1.1 + 1) return; best[k][d] = Math.max(best[k][d] || 0, Math.round(v[i])); });
+      });
+    } catch (e) { err = e; }
+  }
+  if (!ok) throw err;
+  return { now: best[0], prev: best[1], ranges: R };
 }
 
 /* nuova FTP (da test o a mano): database e impostazioni di Intervals */
@@ -1112,6 +1134,11 @@ function fakeIntervals() {
       const a = q(p);
       if (/\/wellness/.test(p)) return Object.values(S.wellness).filter(w => w.id >= a.oldest && w.id <= a.newest);
       if (/\/activities/.test(p)) return S.activities.filter(x => x.start_date_local.slice(0, 10) >= a.oldest && x.start_date_local.slice(0, 10) <= a.newest);
+      if (/power-curves/.test(p)) {
+        const f = +(/\/athlete\/i?(\d+)/.exec(p)?.[1]) || 250, secs = Array.from({ length: 7200 }, (_, i) => i + 1);
+        const W = (t, k) => Math.round(f * k * (.93 + 90 / (t + 90) * .3) * Math.pow(Math.min(1, 3600 / t), .07) + 700 * Math.exp(-t / 28) * (k > 1 ? 1 : 1.03));
+        return { list: a.curves.split(',').map((id, i) => ({ id, secs, values: secs.map(t => W(t, (i ? .96 : 1.01) * (a.type === 'VirtualRide' ? .98 : 1))) })) };
+      }
       { const m = /\/activity\/([^/?]+)/.exec(p); if (m) return S.activities.find(x => String(x.id) === m[1]) || null; }
       if (/\/athlete\/[^/]+$/.test(p)) return { id: 'i000', name: 'Demo' };
       return [];
@@ -1213,6 +1240,7 @@ async function makeDemo() {
         case 'endplan': return endPlan(db, iv, aid, !!b.delete);
         case 'resolve': return resolveDecision(db, iv, aid, b.date, b.approve, demo.as);
         case 'push': { const [a] = await db.select('athletes', { eq: { id: aid } }); const ses = await db.select('sessions', { eq: { athlete_id: aid } }); return pushToday(db, iv, a, ses, demo.today); }
+        case 'curve': { const [a] = await db.select('athletes', { eq: { id: aid } }); return powerCurve(iv, `i${a.ftp}`, demo.today); }
         case 'history': { const acts = await db.select('activities', { eq: { athlete_id: aid } }); const W = {}; (await db.select('wellness', { eq: { athlete_id: aid } })).forEach(w => W[w.date] = w); return historyFrom(acts, W, demo.today); }
         case 'delete_me': throw new Error('Non disponibile nella demo');
       }
@@ -1375,6 +1403,7 @@ async function render() {
   } catch (e) { console.error(e); h += `<div class="card"><p class="err">Errore nel caricamento: ${esc(e.message)}</p></div>`; }
   $('app').innerHTML = h;
   drawCharts();
+  loadCurve();
 }
 
 /* ---------------- onboarding atleta */
@@ -1602,7 +1631,7 @@ function lineSvg(pts, col, fmtv, band) {
   return `<svg viewBox="0 0 ${W0} ${H}" width="100%" role="img" style="font:10px var(--fm);fill:var(--mu)">${b}<polyline points="${P.map(p => `${x(p.i)},${y(p.v)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="2"/>${P.map(p => `<circle cx="${x(p.i)}" cy="${y(p.v)}" r="3" fill="${col}"/>`).join('')}<text x="${x(P[0].i)}" y="${y(P[0].v) - 7}" text-anchor="middle">${fmtv(P[0].v)}</text><text x="${x(P[P.length - 1].i)}" y="${y(P[P.length - 1].v) - 7}" text-anchor="middle" style="fill:var(--fg)">${fmtv(P[P.length - 1].v)}</text><text x="${x(0)}" y="${H - 4}" text-anchor="middle">S1</text><text x="${x(pts.length - 1)}" y="${H - 4}" text-anchor="middle">S${pts.length}</text></svg>`;
 }
 function vProgress(d) {
-  if (!d.plan) return `<div class="card"><p class="muted">I progressi compaiono con il primo piano attivo.</p></div>`;
+  if (!d.plan) return `<div class="card"><p class="muted">I progressi compaiono con il primo piano attivo.</p></div>` + curveCard(d, false);
   const weeks = d.plan.weeks.filter(w => w.start <= today);
   const wk = weeks.map((w, i) => { const l = d.ses.filter(s => s.date >= w.start && s.date <= addDays(w.start, 6)); const ef = l.map(s => s.actual?.ef).filter(Boolean), dec = l.filter(s => s.type === 'LUNGO').map(s => s.actual?.decoupling).filter(x => x != null); const g = trainSig(addDays(w.start, 7) > today ? today : addDays(w.start, 7), d.ses, d.acts); return { i, ef: ef.length ? ef.reduce((a, b) => a + b, 0) / ef.length : null, dec: dec.length ? dec.reduce((a, b) => a + b, 0) / dec.length : null, ac: g.acwr }; });
   const keys = d.ses.filter(s => KEY.has(s.type) && s.type !== 'LUNGO' && ['fatta', 'saltata'].includes(s.status)), ok = keys.filter(s => s.status === 'fatta').length;
@@ -1611,11 +1640,39 @@ function vProgress(d) {
   const decs = wk.filter(x => x.dec != null), decK = decs.length ? decs[decs.length - 1].dec.toFixed(1) + '%' : '–';
   const L = Object.values(d.W).filter(w => w.ctl != null).sort((a, b) => a.date.localeCompare(b.date));
   return `<div class="kpi"><div><b>${f1 || '–'} W${f0 && f1 && f1 !== f0 ? ` <small class="${f1 > f0 ? 'up' : 'dn'}">${f1 > f0 ? '+' : ''}${f1 - f0}</small>` : ''}</b><span class="lab">FTP</span></div><div><b>${keys.length ? Math.round(ok / keys.length * 100) + '%' : '–'}</b><span class="lab">Sedute chiave riuscite</span></div><div><b>${efK}</b><span class="lab">Efficienza Z2</span></div><div><b>${decK}</b><span class="lab">Deriva nei lunghi</span></div></div>
-  <div class="card" style="margin-top:14px"><h3>Motore aerobico</h3><p class="small muted">Efficienza nei fondi: se sale, a parità di battiti spingi più watt.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.ef })), 'var(--lime)', v => v.toFixed(2))}</div>
+  <div style="height:14px"></div>${curveCard(d, false)}<div class="card"><h3>Motore aerobico</h3><p class="small muted">Efficienza nei fondi: se sale, a parità di battiti spingi più watt.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.ef })), 'var(--lime)', v => v.toFixed(2))}</div>
   <div class="card"><h3>Durata</h3><p class="small muted">Deriva cardiaca nelle uscite lunghe. Sotto il 5% è buona.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.dec })), 'var(--or)', v => v.toFixed(1) + '%', [0, 5])}</div>
   <div class="card"><h3>Crescita del carico</h3><p class="small muted">Carico 7 giorni su media 28. Fascia verde 0,8-1,3.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.ac })), 'var(--cy)', v => v.toFixed(2), [.8, 1.3])}</div>
   <div class="card"><h3>Fitness e forma</h3><canvas id="ch" data-l='${JSON.stringify(L.map(w => [w.date, Math.round(w.ctl), Math.round(w.atl)]))}' height="160" style="width:100%"></canvas><div class="small muted">Linea verde: fitness (CTL) · azzurra: fatica (ATL), da Intervals.icu</div></div>
   ${d.ftpH.length ? `<div class="card"><h3>Storico FTP</h3><table class="tbl"><tr><th>Data</th><th>FTP</th><th>FC soglia</th><th>Fonte</th></tr>${d.ftpH.map(f => `<tr><td>${ddmm(f.date)}</td><td>${f.ftp}</td><td>${f.lthr || '–'}</td><td>${esc(f.source || '')}</td></tr>`).join('')}</table></div>` : ''}`;
+}
+/* ---------------- curva di potenza (da Intervals, caricata a parte per non rallentare la pagina) */
+const curves = {}, CK = [[5, '5"', 'p5s'], [60, "1'", 'p1m'], [300, "5'", 'p5m'], [1200, "20'", 'p20'], [3600, "60'", 'p60']];
+const curveCard = (d, fill) => d.ath.connected ? `<div class="card" id="pcurve" data-id="${d.ath.id}" data-fill="${fill ? 1 : ''}"><h3>Curva di potenza</h3><div id="pcbody"><p class="muted">Lettura da Intervals.icu…</p></div></div>` : '';
+async function loadCurve() {
+  const box = $('pcurve'); if (!box) return; const id = box.dataset.id; let c = curves[id];
+  if (!c || c.day !== today || Date.now() - c.t > 6e5) {
+    try { c = { ...(await fn('curve', { athlete_id: id })), day: today, t: Date.now() }; curves[id] = c; }
+    catch (e) { if ($('pcurve')?.dataset.id === id) $('pcbody').innerHTML = /sconosciuta/i.test(e.message) ? `<p class="warn small">Per vederla aggiorna la funzione server c11 alla versione ${SERVER_VERSION}.</p>` : `<p class="err">Curva non disponibile: ${esc(e.message)}</p>`; return; }
+  }
+  if ($('pcurve')?.dataset.id === id) $('pcbody').innerHTML = curveHtml(c, !!$('pcurve').dataset.fill);
+}
+function curveHtml(c, fill) {
+  const P = o => Object.entries(o).map(([t, w]) => [+t, w]).sort((a, b) => a[0] - b[0]), N = P(c.now), V = P(c.prev);
+  if (N.length < 3) return '<p class="muted">Nelle ultime 8 settimane non ci sono uscite con la potenza.</p>';
+  const all = N.concat(V), W0 = 340, H = 190, L = 34, tmax = Math.max(...all.map(p => p[0])), lo = Math.min(...all.map(p => p[1])) * .92, hi = Math.max(...all.map(p => p[1])) * 1.08;
+  const x = t => L + (W0 - L - 10) * Math.log(t) / Math.log(tmax), y = w => 10 + (H - 34) * (1 - Math.log(w / lo) / Math.log(hi / lo));
+  const line = (p, a) => `<polyline points="${p.map(q => x(q[0]).toFixed(1) + ',' + y(q[1]).toFixed(1)).join(' ')}" fill="none" stroke-linejoin="round" ${a}/>`;
+  const ticks = [100, 150, 200, 300, 400, 600, 800, 1200, 1600].filter(w => w > lo && w < hi), rg = r => `${ddmm(r[0])} - ${ddmm(r[1])}`;
+  const rows = CK.map(([t, l]) => { const a = c.now[t], b = c.prev[t]; if (!a && !b) return ''; const df = a && b ? (a / b - 1) * 100 : null; return `<tr><td>${l}</td><td>${b ?? '–'}</td><td><b>${a ?? '–'}</b></td><td class="${df >= 2 ? 'up' : df <= -2 ? 'dn' : ''}">${df == null ? '' : (df >= 0 ? '+' : '') + df.toFixed(0) + '%'}</td></tr>`; }).join('');
+  return `<div class="row small" style="gap:14px;margin:6px 0"><span><i style="display:inline-block;width:18px;border-top:3px solid var(--lime);vertical-align:3px;margin-right:6px"></i>Ultime 8 settimane</span>${V.length ? '<span class="muted"><i style="display:inline-block;width:18px;border-top:2px dashed #8b96a0;vertical-align:3px;margin-right:6px"></i>8 precedenti</span>' : ''}</div>
+  <svg viewBox="0 0 ${W0} ${H}" width="100%" role="img" aria-label="Curva di potenza: ${CK.filter(k => c.now[k[0]]).map(k => k[1] + ' ' + c.now[k[0]] + ' watt').join(', ')}" style="font:10px var(--fm)">
+  ${ticks.map(w => `<line x1="${L}" x2="${W0 - 10}" y1="${y(w)}" y2="${y(w)}" stroke="var(--bd)"/><text x="${L - 5}" y="${y(w) + 3}" text-anchor="end" fill="var(--mu)">${w}</text>`).join('')}
+  ${V.length ? line(V, 'stroke="#8b96a0" stroke-width="1.6" stroke-dasharray="5 4"') : ''}${line(N, 'stroke="var(--lime)" stroke-width="2.4"')}
+  ${CK.filter(k => k[0] <= tmax).map(([t, l]) => `${c.now[t] ? `<circle cx="${x(t)}" cy="${y(c.now[t])}" r="4" fill="var(--lime)" stroke="var(--sf)" stroke-width="2"/>` : ''}<text x="${x(t)}" y="${H - 6}" text-anchor="middle" fill="var(--mu)">${l}</text>`).join('')}</svg>
+  <table class="tbl"><tr><th>Durata</th><th>Prima</th><th>Ora</th><th>Diff.</th></tr>${rows}</table>
+  <p class="small muted" style="margin-top:8px">Watt migliori del periodo ${rg(c.ranges[0])}${V.length ? `, confrontati con ${rg(c.ranges[1])}` : ''}. Un calo può voler dire solo che quella durata non è stata provata a tutta.</p>
+  ${fill ? '<button class="btn sec" data-act="fillcurve">Riporta nei campi del test</button>' : ''}`;
 }
 function drawCharts() {
   const c = $('ch'); if (!c) return; const L = JSON.parse(c.dataset.l || '[]'); if (L.length < 2) return;
@@ -1744,10 +1801,10 @@ function vTest(d) {
   return `<div class="card f"><h3>Risultato del test</h3>${t ? `<p class="small muted">Test del ${ddmm(t.date)}${t.flags?.ptest ? ' (profilo completo)' : ''}. ${Object.keys(A).length ? 'Valori letti in automatico dall\'attività su Intervals.icu: controllali prima di approvare.' : 'Prendi i valori dall\'attività su Intervals.icu.'}</p>` : '<p class="small muted">Nessun test in attesa: puoi comunque inserire valori a mano.</p>'}
   ${rpo ? `<div class="row"><label style="flex:1"><span class="lab">Media 1' (W)</span><input type="number" id="t_p1" ${val('p1')}></label><label style="flex:1"><span class="lab">Media 12' (W)</span><input type="number" id="t_p12" ${val('p12')}></label></div><label><span class="lab">FC media 12'</span><input type="number" id="t_hr" ${val('hr12')}></label>`
       : `<div class="row"><label style="flex:1"><span class="lab">Media 20' (W)</span><input type="number" id="t_p20" ${val('p20')}></label><label style="flex:1"><span class="lab">FC media 20'</span><input type="number" id="t_hr" ${val('hr20')}></label></div>`}
-  ${t?.flags?.ptest || !t ? `<p class="small muted" style="margin:14px 0 0">${t ? 'Profilo di potenza' : 'Profilo di potenza, facoltativo'}: con i 5' l'app controlla se il punto debole è cambiato.</p><div class="row"><label style="flex:1"><span class="lab">Migliori 5" (W)</span><input type="number" id="t_p5s" ${val('p5s')}></label><label style="flex:1"><span class="lab">Miglior 1' (W)</span><input type="number" id="t_p1m" ${val('p1m')}></label><label style="flex:1"><span class="lab">Migliori 5' (W)</span><input type="number" id="t_p5m" ${val('p5m')}></label></div><div class="row"><label style="flex:1"><span class="lab">20' da stanco (W)</span><input type="number" id="t_p20f"></label><label style="flex:1"><span class="lab">Migliori 60' (W)</span><input type="number" id="t_p60"></label></div><p class="small muted" style="margin:4px 0 0">Questi due sono facoltativi: 20' a tutta dopo almeno 2h30, e la migliore ora recente. Se li lasci vuoti valgono i rapporti precedenti.</p>` : ''}
+  ${t?.flags?.ptest || p1 || !t ? `<p class="small muted" style="margin:14px 0 0">${t ? 'Profilo di potenza' : 'Profilo di potenza, facoltativo'}: con i 5' l'app controlla se il punto debole è cambiato.</p><div class="row"><label style="flex:1"><span class="lab">Migliori 5" (W)</span><input type="number" id="t_p5s" ${val('p5s')}></label><label style="flex:1"><span class="lab">Miglior 1' (W)</span><input type="number" id="t_p1m" ${val('p1m')}></label><label style="flex:1"><span class="lab">Migliori 5' (W)</span><input type="number" id="t_p5m" ${val('p5m')}></label></div><div class="row"><label style="flex:1"><span class="lab">20' da stanco (W)</span><input type="number" id="t_p20f"></label><label style="flex:1"><span class="lab">Migliori 60' (W)</span><input type="number" id="t_p60"></label></div><p class="small muted" style="margin:4px 0 0">Questi due sono facoltativi: 20' a tutta dopo almeno 2h30, e la migliore ora recente. Se li lasci vuoti valgono i rapporti precedenti.</p>` : ''}
   <label><span class="lab">Oppure FTP diretta (W)</span><input type="number" id="t_ftp"></label>
   <input type="hidden" id="t_sid" value="${t?.id || ''}">
-  <div class="row" style="margin-top:14px"><button class="btn" data-act="calctest" data-id="${d.ath.id}">Calcola</button></div><div id="t_out"></div></div>`;
+  <div class="row" style="margin-top:14px"><button class="btn" data-act="calctest" data-id="${d.ath.id}">Calcola</button></div><div id="t_out"></div></div>` + curveCard(d, true);
 }
 function vSettings(d) {
   const a = d.ath;
@@ -1862,6 +1919,12 @@ document.addEventListener('click', async e => {
         if (pp) { const p = propOf(await loadAthlete(D.id)); if (p) await db.upsert('alerts', [{ athlete_id: D.id, date: today, kind: 'focus', level: 'medio', text: `Il punto debole è cambiato. Prima: ${focN(p.cur)}. Ora: ${focN(p.best)}. Guarda la proposta di modifica del piano.`, resolved: false }], 'athlete_id,date,kind'); }
         if (res?.warning) toast(res.warning); else toast('FTP aggiornata. Ricorda all\'atleta di cambiarla su Zwift e MyWhoosh.'); render(); };
       return 'keep';
+    },
+    fillcurve: async () => {
+      const c = curves[$('pcurve')?.dataset.id]; if (!c) return 'keep'; let n = 0;
+      CK.forEach(([t, , k]) => { const e = $('t_' + k); if (e && !e.value && c.now[t]) { e.value = c.now[t]; n++; } });
+      toast(n ? 'Campi vuoti compilati: controllali, poi tocca Calcola' : 'Nessun campo vuoto da compilare');
+      document.querySelector('.card.f')?.scrollIntoView({ behavior: 'smooth' }); return 'keep';
     },
     focusok: async () => {
       const d = await loadAthlete(D.id), p = propOf(d); if (!p) return;
