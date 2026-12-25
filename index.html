@@ -9,6 +9,8 @@
 <meta name="theme-color" content="#07090b">
 <title>CLUB 11 Piano</title>
 <link rel="manifest" href="manifest.json">
+<script>/* con un link d'invito l'icona sulla Home deve conservare il codice: senza manifest si salva l'indirizzo completo */
+if (new URLSearchParams(location.search).get('invito')) document.querySelector('link[rel=manifest]').remove();</script>
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -1246,6 +1248,25 @@ async function loadAthlete(aid) {
 const sortS = l => l.sort((a, b) => a.date.localeCompare(b.date) || 'MPS'.indexOf(a.slot) - 'MPS'.indexOf(b.slot));
 
 /* ============================================================ rendering */
+/* codice d'invito dal link personale (…/?invito=CODICE) */
+const INVITE = (() => {
+  const c = (new URLSearchParams(location.search).get('invito') || '').trim().toUpperCase().slice(0, 40);
+  try { if (c) localStorage.setItem('c11_invito', c); return c || localStorage.getItem('c11_invito') || ''; } catch (_) { return c; }
+})();
+let inviteTried = false;
+const inviteLink = () => `${location.origin}${location.pathname}?invito=${encodeURIComponent(prof.invite_code || '')}`;
+const inviteText = () => `Ciao! Ti invito su CLUB 11 Piano, l'app per il tuo piano di allenamento in bici.
+
+1. Crea un account gratuito su https://intervals.icu e collega in Settings il tuo orologio o ciclocomputer (e Zwift o MyWhoosh se li usi).
+
+2. Apri questo link personale nel browser del telefono e aggiungilo alla schermata Home (su iPhone: Safari, Condividi, Aggiungi alla schermata Home):
+${inviteLink()}
+
+3. Apri l'app dalla nuova icona ed entra con la tua email: ti arriva un codice.
+
+4. Segui i passaggi: consensi, collegamento a Intervals.icu e questionario. Al piano penso io.
+
+Se l'app ti chiede il codice coach: ${prof.invite_code}`;
 function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
 async function busy(f, okMsg) { try { const r = await f(); if (okMsg) toast(okMsg); return r; } catch (e) { toast('Errore: ' + (e.message || e)); console.error(e); } }
 
@@ -1270,12 +1291,12 @@ async function render() {
 /* ---------------- onboarding atleta */
 function onboarding(d) {
   const a = d.ath, p = d.p;
-  if (!a.consent_health) return `<div class="card f"><h2>Benvenuto</h2><p>L'app usa sonno, HRV, frequenza cardiaca e le tue risposte del mattino per adattare il piano. Sono dati sulla salute: servono due consensi espliciti, revocabili in qualsiasi momento dal Profilo.</p>
+  if (!a.consent_health) return `<div class="card f"><h2>Benvenuto</h2>${INVITE && !p.coach_id ? `<div class="msg">Hai aperto un invito del coach (codice ${esc(INVITE)}): dopo i consensi ti colleghiamo in automatico.</div>` : ''}<p>L'app usa sonno, HRV, frequenza cardiaca e le tue risposte del mattino per adattare il piano. Sono dati sulla salute: servono due consensi espliciti, revocabili in qualsiasi momento dal Profilo.</p>
     <label class="row"><input type="checkbox" id="c1"> <span>Acconsento al trattamento dei miei dati sulla salute per generare e adattare il piano di allenamento.</span></label>
     <label class="row"><input type="checkbox" id="c2"> <span>Acconsento a condividerli con il mio coach.</span></label>
     <p class="small muted">Titolare del trattamento: CLUB 11 personal training studio ASD. I dati restano nel database del club e vengono letti da Intervals.icu solo con la tua chiave.</p>
     <button class="btn" data-act="consent">Continua</button></div>`;
-  if (!p.coach_id) return `<div class="card f"><h2>Il tuo coach</h2><p>Inserisci il codice che ti ha dato il coach.</p><label><span class="lab">Codice invito</span><input type="text" id="inv" autocapitalize="characters"></label><div class="row" style="margin-top:14px"><button class="btn" data-act="join">Collega</button></div></div>`;
+  if (!p.coach_id) return `<div class="card f"><h2>Il tuo coach</h2><p>Inserisci il codice che ti ha dato il coach.</p><label><span class="lab">Codice invito</span><input type="text" id="inv" autocapitalize="characters" value="${esc(INVITE)}"></label><div class="row" style="margin-top:14px"><button class="btn" data-act="join">Collega</button></div></div>`;
   if (!a.connected) return connectCard(a);
   if (!a.questionnaire?.goal) return `<div class="card"><h2>Questionario</h2><p>Ultimo passo: rispondi alle domande, il coach preparerà il piano partendo da qui.</p></div>` + qForm(a.questionnaire || {}, 'saveq');
   return null;
@@ -1334,6 +1355,11 @@ function readQ() {
 /* ---------------- home atleta: Oggi / Piano / Progressi */
 async function vAthleteHome(aid) {
   const d = await loadAthlete(aid);
+  if (aid === me && !prof.is_coach && INVITE && !inviteTried && d.ath.consent_health && !d.p.coach_id) {
+    inviteTried = true;
+    try { const n = await db.rpc('join_coach', { code: INVITE }); try { localStorage.removeItem('c11_invito'); } catch (_) { } toast('Collegato al coach ' + (n || '')); return vAthleteHome(aid); }
+    catch (e) { toast('Codice invito non riconosciuto: controllalo'); }
+  }
   if (aid === me && !prof.is_coach) { const ob = onboarding(d); if (ob) return ob; }
   if (aid === me && prof.is_coach && !d.ath.connected) return `<div class="card"><h3>Il mio allenamento</h3><p class="muted">Collega il tuo Intervals per usare l'app anche come atleta.</p></div>` + connectCard(d.ath);
   if (ui.tab === 'piano') return vPlan(d, false);
@@ -1545,8 +1571,9 @@ async function vAthletes() {
   const ps = await db.select('profiles', { eq: { coach_id: me } });
   const ids = ps.map(p => p.id);
   const [aths, decs, al, plans] = await Promise.all([db.select('athletes', { in: { id: ids } }), db.select('decisions', { eq: { date: today } }), db.select('alerts', { eq: { resolved: false } }), db.select('plans', { eq: { status: 'attivo' } })]);
-  let h = `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:30px">Atleti</h2><span class="small muted">Codice invito <b style="color:var(--lime)">${esc(prof.invite_code || '–')}</b></span></div>`;
-  if (ps.length <= 1) h += `<div class="card"><p>Ancora nessun atleta. Dai il codice invito <b>${esc(prof.invite_code || '')}</b> ai tuoi atleti: lo inseriscono al primo accesso.</p></div>`;
+  let h = `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:30px">Atleti</h2><button class="btn" data-act="invite">Invita atleta</button></div>`;
+  if (ui.invite) h += `<div class="card f"><h3>Messaggio d'invito</h3><textarea id="invtxt" readonly rows="12" style="margin-top:8px">${esc(inviteText())}</textarea><div class="row" style="margin-top:10px"><button class="btn sec" data-act="copyinvite">Copia messaggio</button><button class="btn sec" data-act="closeinvite">Chiudi</button></div></div>`;
+  if (ps.length <= 1) h += `<div class="card"><p>Ancora nessun atleta. Tocca <b>Invita atleta</b> e manda il messaggio: chi apre il link si collega a te. Codice coach: <b>${esc(prof.invite_code || '–')}</b>.</p></div>`;
   ps.sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : (a.name || '').localeCompare(b.name || ''))).forEach(p => {
     const a = aths.find(x => x.id === p.id) || {}, d = decs.find(x => x.athlete_id === p.id), n = al.filter(x => x.athlete_id === p.id).length, pl = plans.find(x => x.athlete_id === p.id);
     const wk = pl ? (pl.weeks || []).findIndex(w => today >= w.start && today <= addDays(w.start, 6)) + 1 : 0;
@@ -1685,6 +1712,14 @@ document.addEventListener('click', async e => {
   const act = D.act; if (!act) return;
   const A = {
     consent: async () => { if (!$('c1').checked) return toast('Serve il consenso ai dati sulla salute per usare l\'app'); const now = new Date().toISOString(); await db.update('athletes', { consent_health: now, consent_coach: $('c2').checked ? now : null }, { id: me }); },
+    invite: async () => {
+      if (!prof.invite_code) return toast('Manca il codice invito nel tuo profilo coach');
+      if (!navigator.share) { ui.invite = true; return; }
+      try { await navigator.share({ text: inviteText() }); return 'keep'; }
+      catch (e) { if (e.name === 'AbortError') return 'keep'; ui.invite = true; }
+    },
+    copyinvite: async () => { try { await navigator.clipboard.writeText(inviteText()); toast('Messaggio copiato'); } catch (_) { $('invtxt').select(); toast('Tieni premuto sul testo per copiarlo'); } return 'keep'; },
+    closeinvite: async () => { ui.invite = false; },
     join: async () => { const n = await db.rpc('join_coach', { code: $('inv').value }); toast('Collegato al coach ' + (n || '')); },
     connect: async () => { const r = await fn('connect', { intervals_id: $('iid').value, api_key: $('ikey').value }); toast('Intervals.icu collegato' + (r.name ? ': ' + r.name : '')); },
     disconnect: async () => { if (confirm('Scollegare Intervals.icu? Il piano smette di adattarsi.')) await fn('disconnect'); },
