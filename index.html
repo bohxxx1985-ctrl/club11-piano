@@ -222,7 +222,7 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const APP_DATE = '25/12/2026';
 const SERVER_VERSION = '1.1.0';
 
@@ -388,11 +388,25 @@ function analyzePP(pp) {
 }
 const FW = { gara: { durata: 1.2, soglia: 1, vo2: .9, anaer: .3 }, ftp: { vo2: 1, soglia: 1.1, durata: .4, anaer: .2 }, base: { durata: 1, soglia: .6, vo2: .5, anaer: .2 }, forma: { durata: .7, soglia: .7, vo2: .7, anaer: .3 } };
 const FOCN = { vo2: 'VO2max', soglia: 'soglia', durata: 'durata (resistenza alla fatica)', anaer: 'capacità anaerobica' };
-function focusOf(a, goal, raceType) {
+function focusScores(a, goal, raceType) {
   if (!a) return null; const w = { ...(FW[goal] || FW.base) };
   if (raceType === 'criterium') { w.anaer = 1.2; w.durata = .3; } if (raceType === 'salita' || raceType === 'crono') { w.soglia = 1.3; }
-  let best = null, bv = .6; for (const k in a.sev) { const v = a.sev[k] * (w[k] ?? 1); if (v > bv) { bv = v; best = k; } } return best;
+  return Object.fromEntries(Object.entries(a.sev).map(([k, v]) => [k, v * (w[k] ?? 1)]));
 }
+function focusOf(a, goal, raceType) {
+  const s = focusScores(a, goal, raceType); if (!s) return null;
+  let best = null, bv = .6; for (const k in s) if (s[k] > bv) { bv = s[k]; best = k; } return best;
+}
+/* profilo dopo un test completo. I 60' e i 20' da affaticato non vengono rimisurati: si conserva il loro
+   rapporto con i 20', altrimenti un miglioramento dei 20' li farebbe sembrare un punto debole. */
+function mergePP(old, v) {
+  const o = old || {}, n = { ...o };
+  ['p5s', 'p1m', 'p5m', 'p20', 'kg'].forEach(k => { if (v[k]) n[k] = v[k]; });
+  if (v.p5m && !v.p1m) delete n.p1m;
+  ['p60', 'p20f'].forEach(k => { if (v[k]) n[k] = v[k]; else if (o[k] && o.p20 && n.p20) n[k] = Math.round(o[k] * n.p20 / o.p20); });
+  return n;
+}
+const ppKey = pp => pp ? ['p5s', 'p1m', 'p5m', 'p20', 'p60', 'p20f'].map(k => pp[k] || 0).join('-') : '';
 
 /* ---- scelta automatica del modello: regole leggibili, il coach conferma o cambia
    q: domande del questionario · test: {ftp, kg, pp} · hist: {hours4w, ctl, daysSinceLast} da Intervals (facoltativo) */
@@ -462,6 +476,11 @@ function generatePlan(p, ch) {
   const kinds = phasesFor(tpl, N, { bf, spec });
   const weeks = [], ks = {}; let step = 0;
   const finalTest = ['ftp', 'base', 'sweetspot', 'polarizzato', 'vo2', 'principiante', 'rientro'].includes(tpl);
+  /* piani lunghi: test di profilo anche nello scarico più vicino alla metà (servono due giorni di test) */
+  let midTest = -1;
+  const intense = new Set(othersOf(p).filter(o => o.level === 'intenso').flatMap(o => o.days));
+  if (N >= 10 && !['rientro', 'principiante', 'mantenimento'].includes(tpl) && (p.days || []).filter(d => !intense.has(d)).length >= 3)
+    for (let i = 3; i < N - 3; i++) if ((i + 1) % (c + 1) === 0 && (midTest < 0 || Math.abs(i + 1 - N / 2) < Math.abs(midTest + 1 - N / 2))) midTest = i;
   for (let i = 0; i < N; i++) {
     const last = i === N - 1;
     let kind = kinds[i];
@@ -472,8 +491,8 @@ function generatePlan(p, ch) {
     const types = KT[kind] || [];
     const steps = {}; types.forEach(t => steps[t] = tpl === 'mantenimento' ? 2 : (ks[t] || 0));
     if (!rec && tpl !== 'mantenimento') types.forEach(t => ks[t] = (ks[t] || 0) + 1);
-    const ptest = (i === 0 && p.ptStart !== false && N >= 4 && tpl !== 'rientro') || (last && finalTest && tpl !== 'rientro');
-    const phase = i === 0 && ptest ? 'Valutazione' : kind === 'taper' ? PHN.taper : kind === 'test' ? PHN.test : rec ? 'Scarico e test' : PHN[kind];
+    const ptest = (i === 0 && p.ptStart !== false && N >= 4 && tpl !== 'rientro') || (last && finalTest && tpl !== 'rientro') || i === midTest;
+    const phase = i === 0 && ptest ? 'Valutazione' : i === midTest ? 'Scarico e profilo' : kind === 'taper' ? PHN.taper : kind === 'test' ? PHN.test : rec ? 'Scarico e test' : PHN[kind];
     weeks.push({ idx: i, start: addDays(start, i * 7), phase, kind, rec, pos: i % (c + 1), step: rec ? step : step++, steps, ptest, evDay: last ? evDay : null, note: '' });
   }
   /* uscita lunga che cresce verso l'85% della durata di gara */
@@ -510,6 +529,58 @@ function taperWeek(p, w) {
   finishDays(ses, w); ses.flat().forEach(s => { if (s.type === 'SOGLIA') s.rec = true; });
   return ses;
 }
+/* tipi delle sedute chiave della settimana, dato il focus */
+function keyTypes(w, fo, nBike = 4) {
+  let kt = [...(KT[w.kind] || [])];
+  if (fo === 'vo2') { if (w.kind === 'ftp') kt.reverse(); if (w.kind === 'base' || w.kind === 'climb') kt[1] = 'VO2'; }
+  if (fo === 'soglia') { if (w.kind === 'ftp') kt[1] = 'SS'; if (w.kind === 'spec') kt[1] = 'SOGLIA'; if (w.kind === 'base') kt[1] = 'TEMPO'; }
+  if (fo === 'anaer' && (w.kind === 'spec' || w.kind === 'sprint')) kt[1] = 'ANAER';
+  if (w.kind === 'polar' && w.rec) kt = ['VO2'];
+  if (w.rec && kt.length && w.kind !== 'test') kt[0] = 'TEST';
+  if (w.kind === 'rientro') kt = ['OPEN'];
+  if (w.ptest) kt = ['PTEST1', 'TEST'];
+  if (w.kind === 'principiante' && !w.ptest && !w.rec) kt = kt.slice(0, nBike >= 4 ? 2 : 1);
+  return kt;
+}
+
+/* ---- dopo un test di profilo: il focus del piano è ancora quello giusto?
+   Propone un cambio solo se la differenza è netta; cambia solo le sedute future ancora come le aveva scritte l'app.
+   Non tocca scarichi, settimane di test, settimana di gara, durata dei lunghi, sedute spostate, ridotte o modificate dal coach. */
+function focusProposal(plan, sessions, pp, ppDate, today) {
+  if (!plan || !pp || !ppDate || ppDate < plan.start_date || ['rientro', 'principiante'].includes(plan.template)) return null;
+  const params = plan.params || {}, q = params.q || {}, key = ppKey(pp); if (params.focusSkip === key) return null;
+  const a = analyzePP(pp), sc = focusScores(a, q.goal, q.raceType); if (!a) return null;
+  const cur = plan.focus || null, best = focusOf(a, q.goal, q.raceType);
+  if (best === cur) return null;
+  if (best && cur && sc[best] < sc[cur] + .4) return null;       /* differenza troppo piccola */
+  if (!best && cur && sc[cur] > .4) return null;                 /* punto debole non ancora recuperato */
+  const from = addDays(mondayOf(today), 7), ch = [], fresh = s => s.status === 'prevista' && s.variant === 'normale' && !s.moved_from && !s.coach_note && !s.flags?.edited;
+  const step = {}; sessions.filter(s => s.date < from && !s.rec && s.status === 'fatta' && s.variant !== 'ridotta').forEach(s => step[s.type] = Math.max(step[s.type] ?? -1, s.step ?? 0));
+  const nBike = (q.days || [0, 1, 2, 3]).length;
+  (plan.weeks || []).filter(w => w.start >= from && !w.rec && !w.ptest && w.kind !== 'taper' && w.kind !== 'rientro').forEach(w => {
+    const ws = sessions.filter(s => s.date >= w.start && s.date <= addDays(w.start, 6));
+    const oldK = keyTypes(w, cur, nBike), newK = keyTypes(w, best, nBike);
+    const out = oldK.slice(), add = []; newK.forEach(t => { const i = out.indexOf(t); if (i >= 0) out.splice(i, 1); else add.push(t); });
+    out.forEach((t, i) => {
+      if (!add[i]) return; const s = ws.find(x => x.type === t && fresh(x)); if (!s) return;
+      const st = Math.min((step[add[i]] ?? -1) + 1, TAB[add[i]].length - 1); step[add[i]] = st;
+      const n = { ...s, type: add[i], step: st }, flags = { ...(s.flags || {}) }; n.min = minutesOf(n); n.tss = tssOf(n);
+      ch.push({ id: s.id, date: s.date, from: s, to: { ...n, flags }, patch: { type: n.type, step: n.step, min: n.min, tss: n.tss, flags } });
+    });
+    ws.filter(fresh).forEach(s => {
+      const fl = { ...(s.flags || {}) }; let hit = false;
+      if (s.type === 'LUNGO' && s.min >= 90) { if (best === 'durata' && !fl.fin) { fl.fin = true; hit = true; } if (cur === 'durata' && best !== 'durata' && fl.fin) { fl.fin = false; hit = true; } }
+      if (s.type === 'Z2' && w.kind !== 'sprint') { if (best === 'anaer' && !fl.spr && s.slot !== 'M') { fl.spr = true; hit = true; } if (cur === 'anaer' && best !== 'anaer' && fl.spr) { fl.spr = false; hit = true; } }
+      if (hit) { const n = { ...s, flags: fl }; n.tss = tssOf(n); ch.push({ id: s.id, date: s.date, from: s, to: n, patch: { flags: fl, tss: n.tss } }); }
+    });
+  });
+  ch.sort((x, y) => x.date.localeCompare(y.date));
+  const pc = x => Math.round(x * 100) + '%', why = [`5' al ${pc(a.r5)} della FTP`];
+  if (a.r1) why.push(`1' al ${pc(a.r1)} dei 5'`); if (a.r60) why.push(`60' al ${pc(a.r60)} dei 20'`); if (a.dur) why.push(`20' da stanco al ${pc(a.dur)} di quelli freschi`);
+  const wk = ch.length ? Math.floor(daysBetween(plan.weeks[0].start, ch[0].date) / 7) + 1 : null;
+  return { cur, best, why: why.join(', '), old60: !!(a.r60 || a.dur), changes: ch, week: wk, key, date: ppDate };
+}
+
 function buildWeek(p, w) {
   const ses = Array.from({ length: 7 }, () => []), dbl = p.double || [], oth = p.oth || [];
   const hs = [...new Set(oth.filter(o => o.level === 'intenso').flatMap(o => o.days))];
@@ -518,16 +589,7 @@ function buildWeek(p, w) {
   const bikeAll = (p.days || []).slice().sort((a, b) => a - b), bike = bikeAll.filter(d => !hs.includes(d));
   const tot = p.hours * 60 * (w.rec ? .65 : [.95, 1.05, 1.12][w.pos % 3]) * (w.kind === 'rientro' ? .6 : 1);
   const long = bike.includes(p.long) ? p.long : bike[bike.length - 1];
-  let kt = [...(KT[w.kind] || [])];
-  const fo = p.focus;
-  if (fo === 'vo2') { if (w.kind === 'ftp') kt.reverse(); if (w.kind === 'base' || w.kind === 'climb') kt[1] = 'VO2'; }
-  if (fo === 'soglia') { if (w.kind === 'ftp') kt[1] = 'SS'; if (w.kind === 'spec') kt[1] = 'SOGLIA'; if (w.kind === 'base') kt[1] = 'TEMPO'; }
-  if (fo === 'anaer' && (w.kind === 'spec' || w.kind === 'sprint')) kt[1] = 'ANAER';
-  if (w.kind === 'polar' && w.rec) kt = ['VO2'];
-  if (w.rec && kt.length && w.kind !== 'test') kt[0] = 'TEST';
-  if (w.kind === 'rientro') kt = ['OPEN'];
-  if (w.ptest) kt = ['PTEST1', 'TEST'];
-  if (w.kind === 'principiante' && !w.ptest && !w.rec) kt = kt.slice(0, bike.length >= 4 ? 2 : 1);
+  const fo = p.focus, kt = keyTypes(w, fo, bike.length);
   const others = bike.filter(d => d !== long), keys = [], hardDays = new Set(hs);
   for (let k = 0; k < Math.min(kt.length, others.length); k++) {
     let best = null, bs = 1e9;
@@ -1242,15 +1304,15 @@ function loginView(step = 1, email = '') {
 /* ============================================================ dati */
 async function loadAthlete(aid) {
   const from = addDays(today, -42);
-  const [[ath], [p], plans, W, acts, ck, decs, ftpH, alerts] = await Promise.all([
+  const [[ath], [p], plans, W, acts, ck, decs, ftpH, alerts, ppH] = await Promise.all([
     db.select('athletes', { eq: { id: aid } }), db.select('profiles', { eq: { id: aid } }), db.select('plans', { eq: { athlete_id: aid } }),
     db.select('wellness', { eq: { athlete_id: aid }, gte: { date: from } }), db.select('activities', { eq: { athlete_id: aid }, gte: { date: from } }),
     db.select('checkins', { eq: { athlete_id: aid }, gte: { date: addDays(today, -14) } }), db.select('decisions', { eq: { athlete_id: aid }, gte: { date: addDays(today, -21) } }),
-    db.select('ftp_history', { eq: { athlete_id: aid } }), db.select('alerts', { eq: { athlete_id: aid, resolved: false } })]);
+    db.select('ftp_history', { eq: { athlete_id: aid } }), db.select('alerts', { eq: { athlete_id: aid, resolved: false } }), db.select('pp_history', { eq: { athlete_id: aid } })]);
   const plan = plans.find(x => x.status === 'attivo') || null, draft = plans.find(x => x.status === 'bozza') || null;
   const ses = plan ? await db.select('sessions', { eq: { plan_id: plan.id } }) : [];
   const Wm = {}; W.forEach(w => Wm[w.date] = w);
-  return { ath: ath || {}, p: p || {}, plan, draft, plans, ses, W: Wm, acts: dedupActivities(acts), ck: Object.fromEntries(ck.map(c => [c.date, c])), decs: Object.fromEntries(decs.map(d => [d.date, d])), ftpH: ftpH.sort((a, b) => a.date.localeCompare(b.date)), alerts };
+  return { ath: ath || {}, p: p || {}, plan, draft, plans, ses, W: Wm, acts: dedupActivities(acts), ck: Object.fromEntries(ck.map(c => [c.date, c])), decs: Object.fromEntries(decs.map(d => [d.date, d])), ftpH: ftpH.sort((a, b) => a.date.localeCompare(b.date)), alerts, ppDate: ppH.map(x => x.date).sort().pop() || null };
 }
 const sortS = l => l.sort((a, b) => a.date.localeCompare(b.date) || 'MPS'.indexOf(a.slot) - 'MPS'.indexOf(b.slot));
 
@@ -1597,7 +1659,7 @@ async function vAlerts() {
   let h = `<h2 style="font-size:30px;margin-bottom:12px">Chi ha bisogno di te</h2>`;
   pend.forEach(d => { h += `<div class="card al"><div class="lab">${name(d.athlete_id)} · da approvare</div><p><b style="color:${SEMC[d.sem]}">${SEMN[d.sem]} ${d.score ?? ''}</b></p>${(d.changes || []).map(c => `<div class="msg">${esc(c.msg)}</div>`).join('')}<div class="row"><button class="btn" data-resolve="${d.athlete_id}:1">Approva</button><button class="btn sec" data-resolve="${d.athlete_id}:0">Lascia il piano</button><button class="btn sec" data-open="${d.athlete_id}">Apri</button></div></div>`; });
   if (!al.length && !pend.length) h += `<div class="card"><p>Nessun avviso. Tutti gli atleti stanno seguendo il piano.</p></div>`;
-  al.forEach(a => { h += `<div class="card al ${a.level}"><div class="lab">${name(a.athlete_id)} · ${ddmm(a.date)}</div><p style="margin:6px 0 10px">${esc(a.text)}</p><div class="row"><button class="btn sec" data-open="${a.athlete_id}">Apri atleta</button>${a.kind.startsWith('test-') ? `<button class="btn sec" data-opentest="${a.athlete_id}">Inserisci test</button>` : ''}<button class="btn sec" data-done="${a.id}">Risolto</button></div></div>`; });
+  al.forEach(a => { h += `<div class="card al ${a.level}"><div class="lab">${name(a.athlete_id)} · ${ddmm(a.date)}</div><p style="margin:6px 0 10px">${esc(a.text)}</p><div class="row"><button class="btn sec" data-open="${a.athlete_id}">Apri atleta</button>${a.kind === 'focus' ? `<button class="btn sec" data-openplan="${a.athlete_id}">Vedi proposta</button>` : ''}${a.kind.startsWith('test-') ? `<button class="btn sec" data-opentest="${a.athlete_id}">Inserisci test</button>` : ''}<button class="btn sec" data-done="${a.id}">Risolto</button></div></div>`; });
   return h;
 }
 async function vAthletes() {
@@ -1621,6 +1683,7 @@ async function vCoachAthlete(aid) {
   let h = `<button class="back" data-back="1">‹ Atleti</button><h2 style="font-size:32px">${esc(d.p.name || d.p.email)}</h2><p class="small muted" style="margin:4px 0 12px">${d.plan ? esc(TEMPLATES[d.plan.template]?.nome) : 'Nessun piano attivo'} · FTP ${d.ath.ftp || '–'} · ${AUTON[d.ath.autonomy]}</p>
   <div class="tabs">${subs.map(([k, l]) => `<button class="chip" data-sub="${k}" aria-pressed="${ui.sub === k}">${l}</button>`).join('')}</div>`;
   if (!d.ath.consent_coach && aid !== me) return h + `<div class="card"><p>L'atleta non ha ancora dato il consenso a condividere i dati con te.</p></div>`;
+  if (['oggi', 'piano', 'test'].includes(ui.sub)) h += focusCard(d);
   switch (ui.sub) {
     case 'oggi': h += vToday(d, true); break;
     case 'dati': h += vData(d); break;
@@ -1659,6 +1722,19 @@ function vActs(d) {
     return `<div class="day"><div class="d">${GG[dow(dt)]}<small>${ddmm(dt)}</small></div><div>${l.map(s => { const a = s.actual || {}; return `<div style="margin-bottom:6px"><b>${nameOf(s)}</b>${s.variant === 'ridotta' ? ' (rid.)' : ''} <span class="small muted">${fmMin(s.min || 0)} · ${s.tss || 0} prev.</span><br><span class="small ${s.status === 'fatta' ? 'ok' : 'warn'}">${s.status === 'fatta' ? `${fmMin(a.min || 0)} · carico ${Math.round(a.load || 0)}${a.ef ? ` · EF ${(+a.ef).toFixed(2)}` : ''}${a.decoupling != null ? ` · deriva ${a.decoupling}%` : ''}${a.rpe ? ` · fatica ${a.rpe}` : ''}${a.exec ? ` · esecuzione ${a.exec.score}/100` : ''}` : STN[s.status]}</span>${a.exec && a.exec.score < 85 ? `<br><span class="small muted">${esc(a.exec.note)}</span>` : ''}</div>`; }).join('')}${extra.map(a => `<div class="small muted">Fuori programma: ${esc(a.type)} ${fmMin(a.minutes || 0)} · carico ${Math.round(a.load || 0)}</div>`).join('')}</div></div>`;
   }).join('')}</div>`;
 }
+const focN = k => k ? FOCN[k] : 'nessuno';
+const propOf = d => focusProposal(d.plan, d.ses, d.ath.pp, d.ppDate, today);
+function focusCard(d) {
+  const p = propOf(d); if (!p) return '';
+  const lab = s => `${nameOf(s)}${s.type === 'LUNGO' ? (s.flags?.fin ? ' con finale a ritmo gara' : ' solo fondo') : s.type === 'Z2' ? (s.flags?.spr ? ' con sprint' : ' senza sprint') : ''}`;
+  return `<div class="card al" id="fprop"><h3>Cambio di focus proposto</h3><p style="margin:8px 0 4px">Prima: <b>${focN(p.cur)}</b> → Ora: <b style="color:var(--lime)">${focN(p.best)}</b></p>
+  <p class="small muted">Test del ${ddmm(p.date)}: ${p.why}.${p.old60 ? ' I 60\' e i 20\' da stanco, se non li hai inseriti con questo test, usano i rapporti precedenti.' : ''}</p>
+  ${p.changes.length ? `<p>Cambiano ${p.changes.length} sedute, dalla settimana ${p.week}. Gara, scarichi, test, durata dei lunghi e sedute modificate da te restano come sono.</p>
+  <details><summary class="small">Vedi le sedute prima e dopo</summary>${p.changes.map(c => `<div class="day"><div class="d">${GG[dow(c.date)]}<small>${ddmm(c.date)}</small></div><div><span class="muted" style="text-decoration:line-through">${lab(c.from)}</span><br><b>${lab(c.to)}</b><div class="x">${esc(describe(c.to, d.ath.ftp, d.ath.lthr))}</div></div></div>`).join('')}</details>`
+      : '<p>Nessuna seduta da cambiare: quelle rimaste allenano già questo punto. Applicando si aggiorna solo il focus del piano.</p>'}
+  <div class="row" style="margin-top:12px"><button class="btn" data-act="focusok" data-id="${d.ath.id}">Applica</button><button class="btn sec" data-act="focusno" data-id="${d.ath.id}">Lascia il piano</button></div></div>`;
+}
+async function closeFocusAlerts(aid) { for (const a of await db.select('alerts', { eq: { athlete_id: aid, kind: 'focus', resolved: false } })) await db.update('alerts', { resolved: true }, { id: a.id }); }
 function vTest(d) {
   const t = sortS(d.ses.filter(s => s.type === 'TEST' && s.status === 'fatta' && !s.actual?.result)).pop();
   const rpo = d.ath.proto === 'rpo';
@@ -1668,7 +1744,7 @@ function vTest(d) {
   return `<div class="card f"><h3>Risultato del test</h3>${t ? `<p class="small muted">Test del ${ddmm(t.date)}${t.flags?.ptest ? ' (profilo completo)' : ''}. ${Object.keys(A).length ? 'Valori letti in automatico dall\'attività su Intervals.icu: controllali prima di approvare.' : 'Prendi i valori dall\'attività su Intervals.icu.'}</p>` : '<p class="small muted">Nessun test in attesa: puoi comunque inserire valori a mano.</p>'}
   ${rpo ? `<div class="row"><label style="flex:1"><span class="lab">Media 1' (W)</span><input type="number" id="t_p1" ${val('p1')}></label><label style="flex:1"><span class="lab">Media 12' (W)</span><input type="number" id="t_p12" ${val('p12')}></label></div><label><span class="lab">FC media 12'</span><input type="number" id="t_hr" ${val('hr12')}></label>`
       : `<div class="row"><label style="flex:1"><span class="lab">Media 20' (W)</span><input type="number" id="t_p20" ${val('p20')}></label><label style="flex:1"><span class="lab">FC media 20'</span><input type="number" id="t_hr" ${val('hr20')}></label></div>`}
-  ${t?.flags?.ptest ? `<div class="row"><label style="flex:1"><span class="lab">Migliori 5" (W)</span><input type="number" id="t_p5s" ${val('p5s')}></label><label style="flex:1"><span class="lab">Miglior 1' (W)</span><input type="number" id="t_p1m" ${val('p1m')}></label><label style="flex:1"><span class="lab">Migliori 5' (W)</span><input type="number" id="t_p5m" ${val('p5m')}></label></div>` : ''}
+  ${t?.flags?.ptest || !t ? `<p class="small muted" style="margin:14px 0 0">${t ? 'Profilo di potenza' : 'Profilo di potenza, facoltativo'}: con i 5' l'app controlla se il punto debole è cambiato.</p><div class="row"><label style="flex:1"><span class="lab">Migliori 5" (W)</span><input type="number" id="t_p5s" ${val('p5s')}></label><label style="flex:1"><span class="lab">Miglior 1' (W)</span><input type="number" id="t_p1m" ${val('p1m')}></label><label style="flex:1"><span class="lab">Migliori 5' (W)</span><input type="number" id="t_p5m" ${val('p5m')}></label></div><div class="row"><label style="flex:1"><span class="lab">20' da stanco (W)</span><input type="number" id="t_p20f"></label><label style="flex:1"><span class="lab">Migliori 60' (W)</span><input type="number" id="t_p60"></label></div><p class="small muted" style="margin:4px 0 0">Questi due sono facoltativi: 20' a tutta dopo almeno 2h30, e la migliore ora recente. Se li lasci vuoti valgono i rapporti precedenti.</p>` : ''}
   <label><span class="lab">Oppure FTP diretta (W)</span><input type="number" id="t_ftp"></label>
   <input type="hidden" id="t_sid" value="${t?.id || ''}">
   <div class="row" style="margin-top:14px"><button class="btn" data-act="calctest" data-id="${d.ath.id}">Calcola</button></div><div id="t_out"></div></div>`;
@@ -1714,6 +1790,7 @@ document.addEventListener('click', async e => {
   if (D.tab) { ui.tab = D.tab; ui.aid = null; ui.wk = null; ui.edit = null; return render(); }
   if (D.sub) { ui.sub = D.sub; ui.wk = null; ui.edit = null; return render(); }
   if (D.open) { ui.tab = 'atleti'; ui.aid = D.open; ui.sub = 'oggi'; ui.choice = null; ui.plan = null; return render(); }
+  if (D.openplan) { ui.tab = 'atleti'; ui.aid = D.openplan; ui.sub = 'piano'; ui.wk = null; ui.choice = null; ui.plan = null; return render(); }
   if (D.opentest) { ui.tab = 'atleti'; ui.aid = D.opentest; ui.sub = 'test'; return render(); }
   if (D.back) { ui.aid = null; return render(); }
   if (D.wk) { ui.wk = +D.wk; ui.edit = null; return render(); }
@@ -1731,14 +1808,14 @@ document.addEventListener('click', async e => {
   if (D.rpe) { const [id, v] = D.rpe.split(':'); const [s] = await db.select('sessions', { eq: { id } }); await busy(() => db.update('sessions', { actual: { ...s.actual, rpe: +v, load: rpeLoad(s.actual?.min || 60, +v), needRpe: false } }, { id }), 'Salvato'); return render(); }
   if (D.sesave) {
     const [s] = await db.select('sessions', { eq: { id: D.sesave } }); const p = { type: $('e_type').value, date: $('e_date').value, min: +$('e_min').value || s.min, step: +$('e_step').value || 0, slot: $('e_slot').value, variant: $('e_var').value, status: $('e_status').value, coach_note: $('e_note').value || null, updated_at: new Date().toISOString() };
-    const ns = { ...s, ...p }; p.min = BIKE.has(p.type) && !['Z2', 'LUNGO', 'GARA'].includes(p.type) ? minutesOf(ns) : p.min; p.tss = tssOf({ ...ns, min: p.min });
+    const ns = { ...s, ...p }; p.min = BIKE.has(p.type) && !['Z2', 'LUNGO', 'GARA'].includes(p.type) ? minutesOf(ns) : p.min; p.tss = tssOf({ ...ns, min: p.min }); p.flags = { ...(s.flags || {}), edited: true };
     await busy(() => db.update('sessions', p, { id: s.id }), 'Seduta aggiornata'); ui.edit = null;
     if (s.date === today || p.date === today) await busy(() => fn('push', { athlete_id: s.athlete_id }));
     return render();
   }
   if (D.sesdel) { const [s] = await db.select('sessions', { eq: { id: D.sesdel } }); await busy(() => db.update('sessions', { status: 'annullata', note: 'Tolta dal coach' }, { id: s.id }), 'Seduta tolta'); ui.edit = null; if (s.date === today) await busy(() => fn('push', { athlete_id: s.athlete_id })); return render(); }
   if (D.addsave) {
-    const d = await loadAthlete(ui.aid); const s = { plan_id: d.plan.id, athlete_id: ui.aid, date: D.addsave, slot: $('n_slot').value, type: $('n_type').value, step: +$('n_step').value || 0, rec: false, min: +$('n_min').value || 60, env: 'rulli', proto: d.ath.proto, flags: {}, variant: 'normale', status: 'prevista' };
+    const d = await loadAthlete(ui.aid); const s = { plan_id: d.plan.id, athlete_id: ui.aid, date: D.addsave, slot: $('n_slot').value, type: $('n_type').value, step: +$('n_step').value || 0, rec: false, min: +$('n_min').value || 60, env: 'rulli', proto: d.ath.proto, flags: { edited: true }, variant: 'normale', status: 'prevista' };
     if (BIKE.has(s.type) && !['Z2', 'LUNGO', 'GARA'].includes(s.type)) s.min = minutesOf(s); s.tss = tssOf(s);
     await busy(() => db.insert('sessions', [s]), 'Seduta aggiunta'); ui.edit = null; if (s.date === today) await busy(() => fn('push', { athlete_id: ui.aid })); return render();
   }
@@ -1778,10 +1855,23 @@ document.addEventListener('click', async e => {
       const [a] = await db.select('athletes', { eq: { id: D.id } }); const v = id => +($(id)?.value) || null;
       let r = v('t_ftp') ? { ftp: v('t_ftp'), lthr: v('t_hr') ? Math.round(v('t_hr') * .97) : null } : ftpFromTest(a.proto, { p20: v('t_p20'), hr20: v('t_hr'), p1: v('t_p1'), p12: v('t_p12'), hr12: v('t_hr') });
       if (!r) return toast('Inserisci i valori del test');
-      const pp = v('t_p5m') ? { ...(a.pp || {}), p5s: v('t_p5s'), p1m: v('t_p1m'), p5m: v('t_p5m'), p20: v('t_p20') || a.pp?.p20, kg: a.weight || a.pp?.kg } : null;
+      const pp = v('t_p5m') ? mergePP(a.pp, { p5s: v('t_p5s'), p1m: v('t_p1m') || v('t_p1'), p5m: v('t_p5m'), p20: v('t_p20') || Math.round(r.ftp / .95), p20f: v('t_p20f'), p60: v('t_p60'), kg: a.weight }) : null; /* con l'RPO i 20' si ricavano dalla FTP */
       $('t_out').innerHTML = `<div class="msg">Nuova FTP <b>${r.ftp} W</b> (prima ${a.ftp || '–'})${r.lthr ? ` · FC di soglia <b>${r.lthr}</b>` : ''}</div><button class="btn" id="t_ok">Approva e aggiorna</button>`;
-      $('t_ok').onclick = async () => { const sid = $('t_sid').value || null; const res = await busy(() => fn('ftp', { athlete_id: D.id, ftp: r.ftp, lthr: r.lthr, date: today, source: 'test', session_id: sid, test: { ...r, raw: { p20: v('t_p20'), p1: v('t_p1'), p12: v('t_p12'), hr: v('t_hr') } }, pp, alertKind: sid ? 'test-' + sid.slice(0, 8) : null })); if (pp) await db.update('athletes', { pp }, { id: D.id }); if (res?.warning) toast(res.warning); else toast('FTP aggiornata. Ricorda all\'atleta di cambiarla su Zwift e MyWhoosh.'); render(); };
+      $('t_ok').onclick = async () => { const sid = $('t_sid').value || null; const res = await busy(() => fn('ftp', { athlete_id: D.id, ftp: r.ftp, lthr: r.lthr, date: today, source: 'test', session_id: sid, test: { ...r, raw: { p20: v('t_p20'), p1: v('t_p1'), p12: v('t_p12'), hr: v('t_hr') } }, pp, alertKind: sid ? 'test-' + sid.slice(0, 8) : null })); if (!res) return; if (pp) await db.update('athletes', { pp }, { id: D.id });
+        await closeFocusAlerts(D.id);
+        if (pp) { const p = propOf(await loadAthlete(D.id)); if (p) await db.upsert('alerts', [{ athlete_id: D.id, date: today, kind: 'focus', level: 'medio', text: `Il punto debole è cambiato. Prima: ${focN(p.cur)}. Ora: ${focN(p.best)}. Guarda la proposta di modifica del piano.`, resolved: false }], 'athlete_id,date,kind'); }
+        if (res?.warning) toast(res.warning); else toast('FTP aggiornata. Ricorda all\'atleta di cambiarla su Zwift e MyWhoosh.'); render(); };
       return 'keep';
+    },
+    focusok: async () => {
+      const d = await loadAthlete(D.id), p = propOf(d); if (!p) return;
+      for (const c of p.changes) await db.update('sessions', { ...c.patch, updated_at: new Date().toISOString() }, { id: c.id });
+      await db.update('plans', { focus: p.best, params: { ...(d.plan.params || {}), focusSkip: p.key, focusLog: [...(d.plan.params?.focusLog || []), { date: today, from: p.cur, to: p.best }] } }, { id: d.plan.id });
+      await closeFocusAlerts(D.id); ui.sub = 'piano'; toast(p.changes.length ? `Piano aggiornato: ${p.changes.length} sedute cambiate` : 'Focus aggiornato');
+    },
+    focusno: async () => {
+      const d = await loadAthlete(D.id), p = propOf(d); if (!p) return;
+      await db.update('plans', { params: { ...(d.plan.params || {}), focusSkip: p.key } }, { id: d.plan.id }); await closeFocusAlerts(D.id); toast('Il piano resta com\'è fino al prossimo test di profilo');
     },
     propose: async () => {
       const q = readQ(); const [a] = await db.select('athletes', { eq: { id: ui.aid } });
