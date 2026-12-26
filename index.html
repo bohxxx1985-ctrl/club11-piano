@@ -222,9 +222,9 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '1.3.0';
-const APP_DATE = '25/12/2026';
-const SERVER_VERSION = '1.2.0';
+const APP_VERSION = '2.0.2';
+const APP_DATE = '26/12/2026';
+const SERVER_VERSION = '2.0.2';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
@@ -245,12 +245,18 @@ const GG = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 const GGF = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
 
 /* ============================================================ tipi di seduta */
-const NOME = { SOGLIA: 'Soglia', VO2: 'VO2max', SS: 'Sweet spot', TEMPO: 'Ritmo gara', FORZA: 'Forza in salita', ANAER: 'Capacità anaerobica', Z2: 'Fondo Z2', LUNGO: 'Uscita lunga', TEST: 'Test FTP', PTEST1: 'Test profilo 1/2', OPEN: 'Attivazione', RIP: 'Riposo', ALTRO: 'Altro sport', PESI: 'Pesi', GARA: 'Gara' };
-const COL = { SOGLIA: '#f0a23c', VO2: '#ff5a4d', SS: '#f0d43c', TEMPO: '#c8f23a', FORZA: '#a35cf0', ANAER: '#ff3d7f', Z2: '#43c7e0', LUNGO: '#2b8fb0', TEST: '#eef2f4', PTEST1: '#eef2f4', OPEN: '#8fdcec', RIP: '#3a444d', ALTRO: '#a35cf0', PESI: '#7d8993', GARA: '#c8f23a' };
+const NOME = { SOGLIA: 'Soglia', VO2: 'VO2max', SS: 'Sweet spot', TEMPO: 'Ritmo gara', FORZA: 'Forza in salita', ANAER: 'Capacità anaerobica', Z2: 'Fondo Z2', LUNGO: 'Uscita lunga', TEST: 'Test FTP', PTEST1: 'Test profilo 1/2', OPEN: 'Attivazione', RIP: 'Riposo', ALTRO: 'Altro sport', PESI: 'Pesi', GARA: 'Gara', CF: 'Corsa facile', CL: 'Lungo di corsa', CSAL: 'Corsa in salita', CMED: 'Medio', CSOG: 'Soglia corsa', CVO2: 'VO2max corsa', CGARA: 'Ritmo gara corsa', CATT: 'Corsa con allunghi', CTEST: 'Test corsa', RGARA: 'Gara di corsa' };
+const COL = { SOGLIA: '#f0a23c', VO2: '#ff5a4d', SS: '#f0d43c', TEMPO: '#c8f23a', FORZA: '#a35cf0', ANAER: '#ff3d7f', Z2: '#43c7e0', LUNGO: '#2b8fb0', TEST: '#eef2f4', PTEST1: '#eef2f4', OPEN: '#8fdcec', RIP: '#3a444d', ALTRO: '#a35cf0', PESI: '#7d8993', GARA: '#c8f23a', CF: '#43c7e0', CL: '#2b8fb0', CSAL: '#a35cf0', CMED: '#3ddc84', CSOG: '#f0a23c', CVO2: '#ff5a4d', CGARA: '#c8f23a', CATT: '#8fdcec', CTEST: '#eef2f4', RGARA: '#c8f23a' };
 const BIKE = new Set(['SOGLIA', 'VO2', 'SS', 'TEMPO', 'FORZA', 'ANAER', 'Z2', 'LUNGO', 'TEST', 'PTEST1', 'OPEN', 'GARA']);
-const KEY = new Set(['SOGLIA', 'VO2', 'SS', 'TEMPO', 'FORZA', 'ANAER', 'LUNGO', 'TEST', 'PTEST1']);
-const HARD = new Set(['SOGLIA', 'VO2', 'SS', 'ANAER', 'TEST', 'PTEST1', 'ALTRO', 'GARA']);
-const TESTS = new Set(['TEST', 'PTEST1']);
+const RUN = new Set(['CF', 'CL', 'CSAL', 'CMED', 'CSOG', 'CVO2', 'CGARA', 'CATT', 'CTEST', 'RGARA']);
+const isTrain = t => BIKE.has(t) || RUN.has(t);                       /* sedute costruite dall'app: bici o corsa */
+const isLong = t => t === 'LUNGO' || t === 'CL';
+const isRace = t => t === 'GARA' || t === 'RGARA';
+const FREEMIN = new Set(['Z2', 'LUNGO', 'GARA', 'CF', 'CL', 'RGARA']);  /* tipi con durata libera */
+const sportOf = s => BIKE.has(s.type) ? 'bici' : RUN.has(s.type) ? 'corsa' : 'altro';
+const KEY = new Set(['SOGLIA', 'VO2', 'SS', 'TEMPO', 'FORZA', 'ANAER', 'LUNGO', 'TEST', 'PTEST1', 'CL', 'CSAL', 'CMED', 'CSOG', 'CVO2', 'CGARA', 'CTEST']);
+const HARD = new Set(['SOGLIA', 'VO2', 'SS', 'ANAER', 'TEST', 'PTEST1', 'ALTRO', 'GARA', 'CSAL', 'CSOG', 'CVO2', 'CGARA', 'CTEST', 'RGARA']);
+const TESTS = new Set(['TEST', 'PTEST1', 'CTEST']);
 /* altri sport: tipo, nome, intensità predefinita */
 const SPORTS = [['kick', 'Kick boxing / arti marziali', 'intenso'], ['pesi', 'Pesi / palestra', 'medio'], ['corsa', 'Corsa', 'medio'], ['nuoto', 'Nuoto', 'medio'], ['squadra', 'Calcio / sport di squadra', 'intenso'], ['hiit', 'Crossfit / HIIT', 'intenso'], ['yoga', 'Yoga / pilates / mobilità', 'leggero'], ['altro', 'Altro', 'medio']];
 const LIVN = { leggero: 'leggero', medio: 'medio', intenso: 'intenso' };
@@ -284,8 +290,54 @@ const WU = () => st(15, 50, 70, 'Riscaldamento', { ramp: true, wu: true });
 const CD = () => st(10, 45, 55, 'Defaticamento', { cd: true });
 const rep = (n, items) => ({ rep: n, items });
 
-/* struttura della seduta in blocchi a %FTP */
+/* ------------------------------------------------------------ corsa: blocchi in % della velocità di soglia */
+const RTABD = { '5k': [[5, 3], [6, 3], [5, 4], [6, 4]], '10k': [[4, 6], [5, 6], [4, 8], [3, 10]], mezza: [[3, 10], [4, 10], [3, 15], [2, 20], [2, 25]], maratona: [[2, 20], [3, 15], [2, 30], [3, 20], [2, 40]] };
+const RTAB = { CSAL: [[6, .5], [8, .5], [8, .75], [10, .75], [8, 1]], CMED: [[1, 20], [2, 15], [1, 30], [2, 20], [1, 40], [3, 15]], CSOG: [[3, 8], [4, 8], [3, 10], [3, 12], [2, 15], [4, 10], [2, 20], [3, 15]], CVO2: [[6, 2], [5, 3], [6, 3], [5, 3.5], [5, 4], [6, 4]] };
+const RINT = { CSAL: [[105, 115], null, 2], CMED: [[89, 94], [84, 88], 3], CSOG: [[97, 101], [90, 94], 2], CVO2: [[106, 111], [97, 101], null] };
+const RGP = { '5k': [104, 107], '10k': [101, 103], mezza: [95, 98], maratona: [88, 92] };
+const RRED = { CSAL: [5, .5], CMED: [1, 15], CSOG: [2, 8], CVO2: [4, 2], CGARA: [2, 8] };
+const NOVT = [[1, 10], [2, 8], [1, 15], [2, 10], [1, 20]];   /* medio per principianti */
+const rtab = s => s.type === 'CMED' && s.flags?.nov ? NOVT : s.type === 'CGARA' ? RTABD[s.flags?.dist] || RTABD['10k'] : RTAB[s.type];
+const maxStep = s => (RUN.has(s.type) ? rtab(s)?.length || 1 : TAB[s.type]?.length || 1) - 1;
+function runWorkout(s) {
+  const red = s.variant === 'ridotta', min = s.min || 40, f = s.flags || {}, easy = m => [st(m, 76, 84)];
+  switch (s.type) {
+    case 'CF': return red ? [st(Math.min(30, min), 70, 78, 'molto facile')] : easy(min);
+    case 'CL': return red ? [st(Math.max(30, Math.round(min * .65 / 5) * 5), 74, 80, 'facile')] : f.fin && min >= 75 ? [st(min - 20, 76, 84), st(20, 88, 93, 'finale in progressione')] : easy(min);
+    case 'CATT': return red ? easy(30) : [st(22, 76, 82), rep(6, [st(1 / 3, 105, 115, 'allungo'), st(1, 68, 74, 'rec')]), st(5, 70, 78, null, { cd: true })];
+    case 'CTEST': return red ? easy(40) : [st(15, 70, 80, null, { wu: true }), rep(3, [st(.5, 105, 112), st(1, 65, 75, 'rec')]), st(3, 65, 75), st(30, 98, 102, '30 minuti a tutta'), st(10, 66, 74, null, { cd: true })];
+  }
+  const t = rtab(s); if (!t) return [];
+  if (red && s.type === 'CSAL') return easy(35);
+  let [n, m] = s.rec ? RRED[s.type] : t[clamp(s.step || 0, 0, t.length - 1)];
+  const I = s.type === 'CGARA' ? [RGP[f.dist] || RGP['10k'], (RGP[f.dist] || RGP['10k']).map(x => x - 6), 3] : RINT[s.type];
+  if (red) n = Math.max(1, Math.ceil(n * .6));
+  const [lo, hi] = I[red ? 1 : 0], r = I[2] ?? m, w = st(m, lo, hi, s.type === 'CSAL' ? 'in salita, forte ma controllato' : null);
+  return [st(12, 70, 80, null, { wu: true }), n === 1 ? w : rep(n, [w, st(r, 65, 74, 'rec')]), st(8, 66, 74, null, { cd: true })];
+}
+/* passo (secondi al km) da una % della velocità di soglia */
+const paceAt = (thr, pct) => thr * 100 / pct;
+const fmPace = x => { const v = Math.round(x); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
+const parsePace = t => { const m = /^\s*(\d{1,3})[:.,'](\d{1,2})\s*$/.exec(t || ''); return m && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+const parseTime = t => { const m = /^\s*(?:(\d{1,2})[:.])?(\d{1,3})[:.](\d{1,2})\s*$/.exec(t || ''); return m && +m[3] < 60 ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] : null; };
+const fmTime = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = Math.round(s % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const kmOf = (s, thr) => thr ? flat(workout(s)).reduce((a, x) => a + x.d / paceAt(thr, (x.lo + x.hi) / 2), 0) : null;
+const RDIST = { '5k': 5, '10k': 10, mezza: 21.0975, maratona: 42.195 };
+const RDN = { '5k': '5 km', '10k': '10 km', mezza: 'mezza maratona', maratona: 'maratona' };
+const isRunRace = t => t in RDIST;
+/* passo di soglia (circa quello tenibile per un'ora) da un tempo recente in gara */
+function thrFromRace(km, sec) { if (!km || !sec) return null; const D = km * Math.pow(3600 / sec, 1 / 1.06); return Math.round(3600 / D); }
+/* punto debole nella corsa, da due tempi su distanze diverse: quanto si perde al crescere della distanza */
+function runExp(times) {
+  const l = Object.entries(times || {}).filter(([d, t]) => RDIST[d] && t > 0).map(([d, t]) => [RDIST[d], t]).sort((a, b) => a[0] - b[0]);
+  if (l.length < 2) return null; const a = l[0], b = l[l.length - 1]; const k = Math.log(b[1] / a[1]) / Math.log(b[0] / a[0]); return k > .98 && k < 1.3 ? k : null;
+}
+const runFocusOf = times => { const k = runExp(times); return k == null ? null : k > 1.1 ? 'cres' : k < 1.045 ? 'cvel' : null; };
+const RFOCN = { cres: 'resistenza (cala sulle distanze lunghe)', cvel: 'velocità (cala sulle distanze corte)' };
+
+/* struttura della seduta in blocchi a %FTP (bici) o % della velocità di soglia (corsa) */
 function workout(s, ftp = 250) {
+  if (RUN.has(s.type)) return runWorkout(s);
   const red = s.variant === 'ridotta', f = s.flags || {}, min = s.min || 60;
   switch (s.type) {
     case 'Z2':
@@ -316,9 +368,9 @@ function workout(s, ftp = 250) {
   return [WU(), rep(n, [st(m, lo, hi, null, x), st(r, 45, 55, 'rec')]), CD()];
 }
 const flat = items => items.flatMap(it => it.rep ? Array.from({ length: it.rep }, () => flat(it.items)).flat() : [it]);
-const minutesOf = s => { if (s.type === 'GARA') return s.min || 240; if (!BIKE.has(s.type)) return s.min || 60; return Math.round(flat(workout(s)).reduce((a, x) => a + x.d, 0) / 60); };
+const minutesOf = s => { if (isRace(s.type)) return s.min || 240; if (!isTrain(s.type)) return s.min || 60; return Math.round(flat(workout(s)).reduce((a, x) => a + x.d, 0) / 60); };
 function tssOf(s) {
-  if (s.type === 'GARA') return 250; if (s.type === 'ALTRO' || s.type === 'PESI') return { intenso: 55, medio: 35, leggero: 15 }[s.flags?.level] ?? (s.type === 'ALTRO' ? 55 : 30); if (!BIKE.has(s.type)) return 0;
+  if (s.type === 'GARA') return 250; if (s.type === 'RGARA') return Math.round((s.min || 60) / 60 * 95); if (s.type === 'ALTRO' || s.type === 'PESI') return { intenso: 55, medio: 35, leggero: 15 }[s.flags?.level] ?? (s.type === 'ALTRO' ? 55 : 30); if (!isTrain(s.type)) return 0;
   return Math.round(flat(workout(s)).reduce((a, x) => a + x.d / 3600 * ((x.lo + x.hi) / 200) ** 2 * 100, 0));
 }
 
@@ -326,7 +378,21 @@ function tssOf(s) {
 const fm = m => m >= 60 ? `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}` : m < 1 ? `${Math.round(m * 60)}"` : `${+m.toFixed(1)}'`;
 const fmMin = fm;
 function hrPct(lo, hi) { const m = (lo + hi) / 2; return m < 56 ? [70, 81] : m < 76 ? [81, 89] : m < 91 ? [90, 93] : m <= 105 ? [94, 99] : null; }
-function describe(s, ftp, lthr) {
+const runHr = m => m < 76 ? [75, 85] : m < 88 ? [80, 89] : m < 96 ? [90, 94] : m <= 102 ? [95, 100] : null;
+const runFeel = m => m < 76 ? 'molto facile' : m < 88 ? 'facile, riesci a parlare' : m < 96 ? 'impegnativo ma controllato' : m <= 102 ? 'forte, solo poche parole' : 'molto forte';
+function describeRun(s, run) {
+  const thr = run?.pace, hr = run?.lthr;
+  if (s.type === 'RGARA') return `Gara${s.flags?.dist ? ': ' + RDN[s.flags.dist] : ''}. Parti controllato, il ritmo si costruisce nella seconda metà. Buona gara!`;
+  const r5 = (x, p) => p < 88 ? Math.round(x / 5) * 5 : x;
+  const P = x => { if (/tutta/.test(x.txt || '')) return x.txt; const m = (x.lo + x.hi) / 2; if (/salita|allungo/.test(x.txt || '')) return `${fm(x.d / 60)} ${x.txt}`; return `${fm(x.d / 60)} ${thr ? `a ${fmPace(r5(paceAt(thr, x.hi), x.hi))}-${fmPace(r5(paceAt(thr, x.lo), x.lo))} /km` : runFeel(m)}`; };
+  const H = x => { const h = hr && x.d >= 480 && !/tutta|salita/.test(x.txt || '') && runHr((x.lo + x.hi) / 2); return h ? ` · FC ${Math.round(hr * h[0] / 100)}-${Math.round(hr * h[1] / 100)}` : ''; };
+  let t = workout(s).map(it => it.rep ? `${it.rep}×${P(it.items[0])}${H(it.items[0])}, rec. ${it.items[1].d < 60 ? it.items[1].d + '"' : fm(it.items[1].d / 60)} piano` : it.wu ? `risc. ${fm(it.d / 60)}` : it.cd ? `defat. ${fm(it.d / 60)}` : P(it) + H(it) + (it.txt && !/tutta/.test(it.txt) ? ` (${it.txt})` : '')).join(' · ');
+  const km = kmOf(s, thr); if (km) t += ` · circa ${km >= 10 ? Math.round(km) : km.toFixed(1).replace('.', ',')} km`;
+  if (s.type === 'CTEST' && s.variant !== 'ridotta') t += '. Percorso piatto. Passo di soglia = passo medio dei 30\', FC di soglia = media degli ultimi 20\'';
+  return t;
+}
+function describe(s, ftp, lthr, run) {
+  if (RUN.has(s.type)) return describeRun(s, run);
   const f = s.flags || {};
   if (s.type === 'RIP') return s.note || 'Riposo, oppure 30-45\' agili in Z1';
   if (s.type === 'ALTRO' || s.type === 'PESI') {
@@ -350,13 +416,61 @@ function describe(s, ftp, lthr) {
   if (s.type === 'TEST' && s.variant !== 'ridotta') t += s.proto === 'rpo' ? '. FTP = media dei 12\' meno il 5% del minuto' : '. FTP = 95% della media dei 20\'';
   if (s.type === 'LUNGO' && s.variant !== 'ridotta') { if (f.elev) t += ` · percorso con circa ${f.elev} m di dislivello`; if (f.dtest) t += ' · facoltativo: 20\' a tutta dopo 2h30 per misurare la durata'; }
   if (s.type === 'PTEST1' && s.variant !== 'ridotta') t += '. Registra con il misuratore di potenza: servono i migliori 5", 1\' e 5\'';
+  if ((s.type === 'TEST' || s.type === 'PTEST1') && s.variant !== 'ridotta') t += '. Sui rulli i tratti a tutta sono senza ERG: la resistenza la gestisci tu con i rapporti';
   return t;
 }
 /* testo per il calendario di Intervals.icu (lo passa a Zwift e MyWhoosh) */
+/* ---------------- messaggi a schermo durante la seduta in bici (li mostra Zwift) */
+const minTxt = d => d < 60 ? `${d} secondi` : d === 60 ? '1 minuto' : d % 60 ? `${Math.floor(d / 60)} min ${d % 60}` : `${d / 60} minuti`;
+/* tutte le parti in fila, con il numero della ripetuta: così ogni messaggio è giusto anche nell'ultima */
+function bikeSteps(s, ftp) {
+  const L = [], K = { SOGLIA: 'a soglia', VO2: 'VO2max', SS: 'sweet spot', TEMPO: 'a ritmo gara', FORZA: 'di forza', ANAER: 'anaerobico', OPEN: 'di apertura', TEST: 'di attivazione' };
+  for (const it of workout(s, ftp)) {
+    if (!it.rep) { const free = /a tutta/.test(it.txt || ''); L.push({ ...it, free, work: free, what: free ? `${minTxt(it.d)} a tutta` : '' }); continue; }
+    const top = Math.max(...it.items.map(x => x.lo));
+    for (let k = 1; k <= it.rep; k++) it.items.forEach(x => {
+      const work = x.lo === top, free = /a tutta|^forte$/.test(x.txt || ''), sprint = free && x.d <= 30;
+      L.push({ ...x, free, sprint, work, k, n: it.rep, rest: !work && x.lo < 58, what: !work ? '' : sprint ? `sprint di ${x.d} secondi` : `${minTxt(x.d)} ${x.txt === 'ritmo gara' ? 'a ritmo gara' : free ? 'a tutta' : K[s.type] || 'più forte'}` });
+    });
+  }
+  return L;
+}
+function cuesOf(x, next) {
+  const c = [], at = (t, m) => { if (t > 0 && t < x.d && !c.some(y => Math.abs(y[0] - t) < 8)) c.push([t, m]); }, num = x.n > 1 ? `Ripetuta ${x.k} di ${x.n}: ` : '';
+  if (x.sprint) { c.push([0, 'Sprint, a tutta']); if (x.d >= 30) at(x.d - 10, 'Ancora 10 secondi'); }
+  else if (x.free) {
+    c.push([0, x.d >= 600 ? 'Via. Parti controllato, è lunga' : x.d >= 240 ? 'Via. Forte ma regolare' : 'Via, a tutta']);
+    if (x.d >= 1200) at(300, 'Primi 5 minuti fatti, tieni questo sforzo');
+    if (x.d >= 60) at(x.d / 2, 'Metà fatta, tieni duro');
+    if (x.d >= 1200) at(x.d - 300, 'Ultimi 5 minuti: aumenta se riesci'); else if (x.d >= 600) at(x.d - 180, 'Ultimi 3 minuti: aumenta se riesci');
+    if (x.d >= 240) at(x.d - 60, 'Ultimo minuto, tutto quello che resta'); else at(x.d - 15, 'Ultimi 15 secondi');
+  } else if (x.work) {
+    c.push([0, x.rpm ? `${num}da adesso cadenza ${x.rpm}, seduto` : `${num}${x.what}`]);
+    if (x.d >= 480) at(x.d / 2, x.rpm ? `Metà fatta, tieni la cadenza a ${x.rpm}` : 'Metà fatta, pedalata regolare');
+    at(x.d >= 180 ? x.d - 30 : x.d - 10, x.d >= 180 ? 'Ultimi 30 secondi' : 'Ultimi 10 secondi');
+  } else if (x.ramp || x.txt === 'Riscaldamento') c.push([0, 'Riscaldamento, sali piano']);
+  else if (x.cd || x.txt === 'Defaticamento') c.push([0, 'Defaticamento, pedala sciolto. Ottimo lavoro']);
+  else if (x.rest) c.push([0, 'Recupero, pedala agile']);
+  if (next?.work) {
+    const gear = next.free ? ' Prepara un rapporto duro' : next.rpm ? ` Cadenza ${next.rpm}` : '', w = `${next.n > 1 && !next.sprint && !next.free ? `ripetuta ${next.k} di ${next.n}, ` : ''}${next.what}${gear ? '.' + gear : ''}`;
+    if (next.free && x.d >= 180) at(x.d - 60, `Tra 1 minuto: ${w}`);
+    if (x.d >= 60) at(x.d - 20, next.free ? `Preparati: ${next.what}, senza ERG` : `Tra 20 secondi: ${w}`); else if (x.d >= 25) at(x.d - 10, `Preparati: ${next.what}`);
+  }
+  return c.sort((a, b) => a[0] - b[0]);
+}
 function toIntervals(s, ftp) {
+  const run = RUN.has(s.type);
   const dur = sec => sec % 60 ? (sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m${sec % 60}s`) : `${sec / 60}m`;
-  const line = x => `- ${dur(x.d)} ${x.ramp ? 'ramp ' : ''}${x.lo === x.hi ? x.lo : `${x.lo}-${x.hi}`}%${x.rpm ? ` ${x.rpm}rpm` : ''}${x.txt ? ` ${x.txt}` : ''}`;
-  const out = [];
+  if (!run) {
+    /* "testo secondi^testo <!> durata bersaglio". freeride spegne l'ERG su Zwift e MyWhoosh */
+    const L = bikeSteps(s, ftp);
+    return L.map((x, i) => {
+      const c = cuesOf(x, L[i + 1]), t0 = c[0]?.[0] === 0 ? c.shift()[1] : c.length ? 'Pedala regolare' : '', tgt = x.free ? 'freeride' : `${x.ramp ? 'ramp ' : ''}${x.lo === x.hi ? x.lo : `${x.lo}-${x.hi}`}%${x.rpm ? ` ${x.rpm}rpm` : ''}`;
+      const txt = c.length ? `${t0} ${c.map(([t, m]) => `${Math.round(t)}^${m}`).join(' ')} <!> ` : t0 ? (/\d/.test(t0) ? `${t0} <!> ` : `${t0} `) : '';
+      return `- ${txt}${dur(x.d)} ${tgt}`;
+    }).join('\n');
+  }
+  const line = x => `- ${dur(x.d)} ${x.lo}-${x.hi}% Pace`, out = [];
   for (const it of workout(s, ftp)) { if (it.rep) { out.push('', `${it.rep}x`, ...it.items.map(line), ''); } else out.push(line(it)); }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -376,7 +490,16 @@ const TEMPLATES = {
   sprint: { nome: 'Esplosività / criterium', weeks: 8, desc: 'Lavori da 1 minuto, VO2max, sprint.' },
   mantenimento: { nome: 'Mantenimento', weeks: 6, desc: 'Poche sedute che conservano la forma, senza progressione.' },
   rientro: { nome: 'Rientro', weeks: 6, desc: 'Dopo stop o malattia: due settimane facili, poi base.' },
-  principiante: { nome: 'Principiante', weeks: 8, desc: 'Regolarità prima di tutto, intensità introdotta piano.' }
+  principiante: { nome: 'Principiante', weeks: 8, desc: 'Regolarità prima di tutto, intensità introdotta piano.' },
+  cbase: { sport: 'corsa', nome: 'Corsa · base aerobica', weeks: 8, desc: 'Corsa facile, salite brevi e medi. Per costruire o ripartire.' },
+  csoglia: { sport: 'corsa', nome: 'Corsa · soglia', weeks: 8, desc: 'Ripetute a soglia che si allungano, più VO2max.' },
+  c5k: { sport: 'corsa', nome: 'Corsa · 5 km', weeks: 8, desc: 'VO2max e ritmo gara, lunghi contenuti.' },
+  c10k: { sport: 'corsa', nome: 'Corsa · 10 km', weeks: 10, desc: 'Soglia, VO2max e ritmo gara.' },
+  cmezza: { sport: 'corsa', nome: 'Corsa · mezza maratona', weeks: 12, desc: 'Soglia e ritmo gara, lunghi che crescono fino a 2 ore.' },
+  cmaratona: { sport: 'corsa', nome: 'Corsa · maratona', weeks: 16, desc: 'Volume graduale, lunghi e ritmo maratona, scarico di due settimane.' },
+  cforma: { sport: 'corsa', nome: 'Corsa · mantenimento', weeks: 6, desc: 'Poche sedute che conservano la forma.' },
+  crientro: { sport: 'corsa', nome: 'Corsa · rientro', weeks: 6, desc: 'Dopo stop o infortunio: due settimane solo facili, poi base.' },
+  cprinc: { sport: 'corsa', nome: 'Corsa · principiante', weeks: 8, desc: 'Regolarità e crescita lenta, una sola seduta più impegnativa.' }
 };
 
 /* ---- profilo di potenza: punti deboli */
@@ -510,7 +633,7 @@ function generatePlan(p, ch) {
     const days = w.kind === 'taper' ? taperWeek(pw, w) : buildWeek(pw, w);
     days.forEach((list, d) => { if (i === 0 && d < off) return; list.forEach(s => sessions.push({ ...s, date: addDays(w.start, d), week: i, proto: p.proto || 'c20', min: s.min || minutesOf({ ...s, proto: p.proto }) })); });
   });
-  sessions.forEach(s => { s.min = BIKE.has(s.type) && s.type !== 'GARA' ? minutesOf(s) : s.min; s.tss = tssOf(s); });
+  sessions.forEach(s => { s.min = isTrain(s.type) && !isRace(s.type) ? minutesOf(s) : s.min; s.tss = tssOf(s); });
   return { start: p.start, end: addDays(start, N * 7 - 1), template: tpl, focus: ch.focus, cycle: c, weeks, sessions };
 }
 
@@ -528,6 +651,21 @@ function taperWeek(p, w) {
   ses[e].push({ type: 'GARA', min: Math.round((p.raceH || 4) * 60), env: 'strada' });
   finishDays(ses, w); ses.flat().forEach(s => { if (s.type === 'SOGLIA') s.rec = true; });
   return ses;
+}
+function placeVar(ses, oth, dbl, minDay) {
+  /* sport a giorno variabile: giorno consigliato, lontano dalle sedute dure */
+  const hd = l => l.some(isHard), busy = l => l.some(x => x.type === 'ALTRO' || x.type === 'PESI');
+  const days = [0, 1, 2, 3, 4, 5, 6].filter(d => d >= (minDay || 0));
+  oth.filter(o => o.times > 0).forEach(o => {
+    for (let t = 0; t < Math.min(o.times, 4); t++) {
+      let pd;
+      if (o.level !== 'leggero') pd = dbl.find(d => days.includes(d) && !busy(ses[d]) && ses[d].some(x => isHard(x) && isTrain(x.type)) && !ses[d].some(x => TESTS.has(x.type)));
+      if (pd === undefined) pd = dbl.find(d => days.includes(d) && ses[d].length && !busy(ses[d]) && !hd(ses[d]) && !hd(ses[d + 1] || []) && !ses[d + 1]?.some(x => TESTS.has(x.type)));
+      if (pd === undefined) pd = days.find(d => !ses[d].length && !hd(ses[d + 1] || []) && !ses[d + 1]?.some(x => isRace(x.type))) ?? days.find(d => !ses[d].length) ?? (o.level === 'leggero' ? days.find(d => !busy(ses[d])) : undefined);
+      if (pd === undefined) break;
+      ses[pd].push({ type: o.sport === 'pesi' ? 'PESI' : 'ALTRO', slot: ses[pd].length ? 'S' : undefined, min: 60, flags: { name: o.name, level: o.level, var: true } });
+    }
+  });
 }
 /* tipi delle sedute chiave della settimana, dato il focus */
 function keyTypes(w, fo, nBike = 4) {
@@ -611,33 +749,200 @@ function buildWeek(p, w) {
   extra.forEach(d => ses[d].unshift({ type: 'Z2', min: 45, slot: 'M', env: 'rulli', flags: {} }));
   const z = others.filter(d => !keys.includes(d)), restMin = tot - keys.length * 60 - lm - extra.length * 45;
   z.forEach(d => ses[d].push({ type: 'Z2', min: clamp(Math.round(restMin / Math.max(1, z.length) / 15) * 15, 45, 120), env: 'rulli', flags: { spr: (fo === 'anaer' || w.kind === 'sprint') && !w.rec } }));
-  /* sport a giorno variabile: giorno consigliato, lontano dalle sedute dure */
-  const hd = l => l.some(isHard), busy = l => l.some(x => x.type === 'ALTRO' || x.type === 'PESI');
-  const days = [0, 1, 2, 3, 4, 5, 6].filter(d => d >= (p.minDay || 0));
-  oth.filter(o => o.times > 0).forEach(o => {
-    for (let t = 0; t < Math.min(o.times, 4); t++) {
-      let pd;
-      if (o.level !== 'leggero') pd = dbl.find(d => days.includes(d) && !busy(ses[d]) && ses[d].some(x => isHard(x) && BIKE.has(x.type)) && !ses[d].some(x => TESTS.has(x.type)));
-      if (pd === undefined) pd = dbl.find(d => days.includes(d) && ses[d].length && !busy(ses[d]) && !hd(ses[d]) && !hd(ses[d + 1] || []) && !ses[d + 1]?.some(x => TESTS.has(x.type)));
-      if (pd === undefined) pd = days.find(d => !ses[d].length && !hd(ses[d + 1] || []) && !ses[d + 1]?.some(x => x.type === 'GARA')) ?? days.find(d => !ses[d].length) ?? (o.level === 'leggero' ? days.find(d => !busy(ses[d])) : undefined);
-      if (pd === undefined) break;
-      ses[pd].push({ type: o.sport === 'pesi' ? 'PESI' : 'ALTRO', slot: ses[pd].length ? 'S' : undefined, min: 60, flags: { name: o.name, level: o.level, var: true } });
-    }
-  });
+  placeVar(ses, oth, dbl, p.minDay);
   return finishDays(ses, w);
+}
+
+/* ============================================================ corsa e bici + corsa
+   sports: peso di ogni sport nel piano, es. {bici: .4, corsa: .6}. Le sedute dure si contano insieme. */
+const RKT = { cb: ['CSAL', 'CMED'], cc: ['CSOG', 'CVO2'], cm: ['CSOG', 'CVO2'], cpr: ['CMED'], csup: ['CMED', 'CSOG'], cr: [] };
+const RKS = { '5k': ['CVO2', 'CGARA'], '10k': ['CGARA', 'CVO2'], mezza: ['CGARA', 'CSOG'], maratona: ['CGARA', 'CSOG'] };
+const RPH = { cb: 'Base', cc: 'Costruzione', cs: 'Specifico', cm: 'Mantenimento', cpr: 'Base', csup: 'Base', cr: 'Rientro' };
+function runKeys(rk, fo, dist) {
+  let k = rk === 'cs' ? [...(RKS[dist] || RKS['10k'])] : [...(RKT[rk] || [])];
+  if (fo === 'cvel') { if (rk === 'cb') k = ['CSAL', 'CVO2']; if (rk === 'cc') k = ['CVO2', 'CSOG']; if (rk === 'cs') k[1] = 'CVO2'; }
+  if (fo === 'cres') { if (rk === 'cb') k = ['CMED', 'CSAL']; if (rk === 'cc') k = ['CSOG', 'CMED']; if (rk === 'cs' && dist !== '5k') k[1] = 'CSOG'; }
+  return k;
+}
+const runPhases = (tpl, N) => Array.from({ length: N }, (_, i) => { const f = i / N; switch (tpl) {
+  case 'cbase': return 'cb'; case 'cprinc': return 'cpr'; case 'cforma': return 'cm'; case 'crientro': return i < 2 ? 'cr' : 'cb';
+  case 'csoglia': return f < .25 ? 'cb' : 'cc'; case 'csup': return 'csup'; default: return f < .3 ? 'cb' : f < .6 ? 'cc' : 'cs'; } });
+const NOVICE = 'meno di 1 anno';
+/* durata stimata di una gara di corsa, in minuti */
+const raceMin = (dist, thr) => thr ? Math.round(RDIST[dist] * thr * { '5k': .95, '10k': .99, mezza: 1.045, maratona: 1.12 }[dist] / 60) : { '5k': 30, '10k': 60, mezza: 125, maratona: 270 }[dist];
+
+/* scelta per corsa o bici + corsa. test: {ftp, pp, run: {pace, lthr, times}} · hist: anche runKm4w da Intervals */
+function chooseMulti(q, test = {}, hist = null, start = null) {
+  const R = [], both = q.sport === 'entrambe', runRace = q.goal === 'gara' && isRunRace(q.raceType), bikeRace = q.goal === 'gara' && !runRace;
+  const wc = !both ? 1 : q.main === 'corsa' ? .7 : q.main === 'pari' ? .45 : .25, sports = { bici: +(1 - wc).toFixed(2), corsa: wc };
+  let hours = +q.hours || 6; const w2e = q.goal === 'gara' && q.event && start ? Math.floor(daysBetween(start, q.event) / 7) + 1 : null;
+  const novice = q.runExp === NOVICE, stop = (+q.stopWeeks || 0) >= 3 || (!q.stopWeeks && hist?.daysSinceLast >= 21);
+  const km = hist?.runKm4w != null && hist.runKm4w > 0 ? hist.runKm4w : q.runKm != null ? +q.runKm : null;
+  /* corsa */
+  let tplC, tplB = null;
+  if (stop) { tplC = 'crientro'; R.push('Stop di almeno 3 settimane: due settimane solo facili, poi si riparte.'); }
+  else if (novice) { tplC = 'cprinc'; R.push('Meno di un anno di corsa: prima la regolarità, una sola seduta più impegnativa a settimana.'); }
+  else if (runRace) { tplC = 'c' + q.raceType; R.push(`Gara: ${RDN[q.raceType]}${q.event ? ' il ' + q.event.split('-').reverse().join('/') : ''}.`); }
+  else if (both && wc < .4) { tplC = 'csup'; R.push('Corsa di supporto alla bici: soprattutto corsa facile.'); }
+  else tplC = { ftp: 'csoglia', forma: 'cforma' }[q.goal] || 'cbase';
+  if (runRace && novice) R.push(`Attenzione: ${RDN[q.raceType]} con meno di un anno di corsa. Il piano cresce piano: valuta se la data è realistica.`);
+  if (both) {
+    const sub = { ...q, others: othersOf(q) }; if (runRace) { sub.goal = 'base'; sub.event = null; }
+    const b = chooseTemplate(sub, test, hist ? { ctl: hist.ctl } : null, start);
+    tplB = 1 - wc < .4 ? 'sweetspot' : stop ? 'rientro' : b.template;
+    if (bikeRace && b.reasons[0]) R.push(b.reasons[0]);
+    R.push(q.main === 'pari' ? 'Bici e corsa con pari importanza: 55% del tempo in bici e 45% di corsa, perché la corsa affatica di più a parità di tempo.' : `Sport principale ${q.main === 'corsa' ? 'corsa' : 'bici'}: ${Math.round((1 - wc) * 100)}% del tempo in bici, ${Math.round(wc * 100)}% di corsa.`);
+  }
+  if (hist?.hours4w != null && hist.hours4w > 0 && hist.hours4w + 1 < hours) { const h = Math.max(2.5, Math.round((hist.hours4w * 1.15 + .5) * 2) / 2); if (h < hours) { R.push(`Dichiarate ${hours} ore, ultime 4 settimane ${hist.hours4w.toFixed(1)}: si parte da ${h}.`); hours = h; } }
+  /* sedute dure, contate insieme */
+  const nRun = (q.runDays || []).length, exp2 = ['2-5', 'più di 5'], expert = both ? exp2.includes(q.exp) && exp2.includes(q.runExp) && hours >= 8 : exp2.includes(q.runExp);
+  const oh = othersOf(q).filter(o => o.level === 'intenso').reduce((n, o) => n + (o.days.length || o.times), 0);
+  let maxHard = both ? (expert ? 3 : 2) : novice || nRun <= 2 ? 1 : nRun === 3 && !expert ? 1 : 2;
+  if (oh >= 2 && maxHard > 1) { maxHard--; R.push('Due o più allenamenti intensi di altri sport: una seduta dura in meno.'); }
+  if (q.runInj) R.push('Dolori o infortuni recenti: al massimo una corsa dura a settimana e crescita del 5% invece del 10%.');
+  R.push(`Al massimo ${maxHard} ${maxHard === 1 ? 'seduta dura' : 'sedute dure'} a settimana${both ? ', contando bici e corsa insieme' : ''}, lungo escluso.`);
+  if (km != null) R.push(`Corsa attuale: circa ${Math.round(km)} km a settimana. Si parte da lì e si cresce con gradualità.`); else R.push('Km attuali non indicati: la corsa parte prudente.');
+  const cycle = q.cycle === '3' ? 3 : q.cycle === '2' ? 2 : (+q.age || 0) >= 40 || oh >= 2 || novice || q.runInj ? 2 : 3; R.push(`Ritmo ${cycle}+1.`);
+  const runFocus = novice || stop ? null : runFocusOf(test.run?.times); if (runFocus) R.push(`Tempi su più distanze: punto debole ${RFOCN[runFocus]}.`);
+  const focus = both && 1 - wc >= .4 && !stop ? focusOf(analyzePP(test.pp), runRace ? 'base' : q.goal, q.raceType) : null; if (focus) R.push(`Bici, punto debole ${FOCN[focus]}.`);
+  if (!test.run?.pace) R.push(novice ? 'Manca il passo di soglia: le corse sono descritte a sensazione.' : 'Manca il passo di soglia: la prima settimana inizia con il test di corsa.');
+  if (both && !test.ftp) R.push('Manca la FTP: la prima settimana ha anche il test in bici.');
+  const main = both && (bikeRace || (!runRace && wc < .5)) ? tplB : tplC, T = TEMPLATES[main] || TEMPLATES.cbase;
+  return { multi: true, template: main, tplB, tplC, sports, focus, runFocus, cycle, hours, weeks: w2e ? clamp(w2e, 2, 24) : T.weeks, maxHard, runKm: km, reasons: R };
+}
+
+function generateMulti(p, ch) {
+  const start = mondayOf(p.start), off = dow(p.start), W = ch.sports, wc = W.corsa, wb = W.bici, both = wb > 0, c = ch.cycle || 3;
+  const hasEvent = p.goal === 'gara' && !!p.event, runRace = hasEvent && isRunRace(p.raceType), dist = isRunRace(p.raceType) ? p.raceType : '10k', thr = p.run?.pace || null;
+  let N = ch.weeks, evDay = null; if (hasEvent) { const d = daysBetween(start, p.event); N = clamp(Math.floor(d / 7) + 1, 2, 24); evDay = d % 7; }
+  const bf = { 'meno di 1 anno': .55, '1-2': .45, '2-5': .35, 'più di 5': .3 }[p.exp] ?? .4, spec = Math.min(4, Math.max(2, Math.round(N * .25)));
+  const kB = both ? (wb < .4 ? Array(N).fill('ss') : phasesFor(ch.tplB, N, { bf, spec })) : null, kC = runPhases(wc < .4 && both && !runRace && ch.tplC !== 'crientro' && ch.tplC !== 'cprinc' ? 'csup' : ch.tplC, N);
+  const novice = ch.tplC === 'cprinc', back = ch.tplC === 'crientro', mainRun = runRace || (!hasEvent && wc >= .5) || !both;
+  const oth = othersOf(p), used = {}, weeks = [], sessions = [], growth = p.runInj ? 1.05 : 1.1, share = ch.hours * 60 * wc;
+  const easyPace = (thr || 330) * 1.25 / 60, cur = ch.runKm != null ? ch.runKm * easyPace : share * .6;
+  const big = ['cmezza', 'cmaratona'].includes(ch.tplC); let peak = 0, recN = 0;
+  for (let i = 0; i < N; i++) {
+    const last = i === N - 1, taper = last && hasEvent, kind = taper ? 'taper' : both ? kB[i] : null, rk = kC[i], pre = hasEvent && i === N - 2 && N >= 4;
+    const rec = !taper && rk !== 'cr' && ((i + 1) % (c + 1) === 0 && (!hasEvent || i < N - 2) || (last && !hasEvent)) && ch.tplC !== 'cforma'; if (rec) recN++;
+    const first = i === 0 && p.ptStart !== false && !back;
+    const testC = !novice && (wc >= .3 || first) && (first || (rec && (both ? (mainRun ? recN % 2 === 1 : recN % 2 === 0) : recN % 2 === 0 || (last && !hasEvent)))) && !taper;
+    const testB = both && wb >= .25 && (first || (rec && !testC));
+    const w = { idx: i, start: addDays(start, i * 7), phase: first && (testC || testB) ? 'Valutazione' : taper ? 'Settimana gara' : rec ? (testC || testB ? 'Scarico e test' : 'Scarico') : pre ? 'Verso la gara' : mainRun ? RPH[rk] : PHN[kB?.[i]] || RPH[rk], kind, rkind: rk, rec, pos: i % (c + 1), step: 0, steps: {}, ptest: false, evDay: last ? evDay : null, note: '' };
+    const minDay = i === 0 ? off : 0, okd = a => (a || []).map(Number).filter(d => d >= minDay), dbl = okd(p.double), ses = Array.from({ length: 7 }, () => []);
+    const O = oth.map(o => ({ ...o, days: okd(o.days) })).filter(o => o.days.length || o.times);
+    if (i === 0 && off > 0) w.note = `Il piano inizia ${GGF[off].toLowerCase()}: questa settimana usa solo i giorni da lì in poi.`;
+    if (rk === 'cr') w.note = 'Rientro: solo corsa e bici facili, per riabituare muscoli e tendini.';
+    const step = t => { const v = used[t] || 0; if (!rec) used[t] = v + 1; return v; };
+    const put = (d, x) => ses[d].push({ env: BIKE.has(x.type) ? 'rulli' : 'strada', flags: {}, rec: !!rec, ...x });
+    if (taper) {
+      w.note = 'Settimana della gara: carichi bassi, nessuna seduta dura negli ultimi tre giorni.';
+      const e = evDay ?? 6, bd = okd(p.days), rd = okd(p.runDays);
+      O.forEach(o => o.days.forEach(d => { if (d < e - 1) put(d, { type: o.sport === 'pesi' ? 'PESI' : 'ALTRO', slot: 'S', min: 60, flags: { name: o.name, level: o.level, light: o.level !== 'leggero' } }); }));
+      const L = runRace ? [[e - 5, { type: 'Z2', min: 45 }, bd], [rd.includes(e - 5) && !bd.includes(e - 5) ? e - 5 : e - 4, { type: novice ? 'CF' : 'CSOG', min: 30, rec: true }, rd], [e - 3, { type: 'CF', min: 30 }, rd], [e - 1, { type: 'CF', min: 20 }, null]] : [[e - 6, { type: 'CF', min: 30 }, rd], [e - 5, { type: 'SOGLIA', rec: true }, bd], [e - 4, { type: 'Z2', min: 45 }, bd], [e - 1, { type: 'OPEN' }, null]];
+      L.forEach(([d, x, ds]) => { if (d < minDay || (ds && !ds.includes(d)) || (!both && BIKE.has(x.type)) || ses[d].some(y => isTrain(y.type)) || (ses[d].length && ds && !dbl.includes(d))) return; put(d, x); });
+      put(e, runRace ? { type: 'RGARA', min: raceMin(dist, thr), flags: { dist } } : { type: 'GARA', min: Math.round((p.raceH || 4) * 60), env: 'strada' });
+    } else {
+      O.forEach(o => o.days.forEach(d => put(d, { type: o.sport === 'pesi' ? 'PESI' : 'ALTRO', slot: 'S', min: 60, flags: { name: o.name, level: o.level } })));
+      const hs = new Set(O.filter(o => o.level === 'intenso').flatMap(o => o.days)), mid = new Set(O.filter(o => o.level === 'medio').flatMap(o => o.days));
+      const freeD = a => { const x = okd(a).filter(d => !hs.has(d)); return x; }, bd = both ? freeD(p.days) : [], rd = freeD(p.runDays);
+      const tot = ch.hours * 60 * (rec ? .65 : [.95, 1.05, 1.12][w.pos % 3]) * (rk === 'cr' ? .6 : pre ? .75 : 1);
+      /* minuti di corsa: mai più del 10% (5%) oltre la settimana più lunga già fatta */
+      const want = tot * wc; let vol = rec ? Math.min(want, peak * .7) : peak ? Math.min(want, peak * growth) : Math.min(want, Math.max(novice ? 60 : 45, cur * 1.05)); if (!rec && rk === 'cr') vol = Math.min(vol, cur || vol);
+      if (pre && peak) vol = Math.min(vol, peak * (big ? .6 : .75)); else if (hasEvent && ch.tplC === 'cmaratona' && i === N - 3 && peak) vol = Math.min(vol, peak * .85);
+      const hard = new Set(hs); let lr, lb;
+      /* lunghi */
+      if (both && wb >= .35 && bd.length) lb = bd.includes(p.long) ? p.long : bd[bd.length - 1];
+      if ((!both || wc >= .35) && rd.length && rk !== 'cr') { lr = rd.includes(p.runLong) && p.runLong !== lb ? p.runLong : rd.filter(d => d !== lb).pop(); }
+      const cap = { c5k: 75, c10k: 90, cmezza: 120, cmaratona: 165, cprinc: 60 }[ch.tplC] || 85;
+      let lrMin = lr == null ? 0 : clamp(Math.round(vol * (big ? .4 + .07 * Math.min(1, i / (N * .6)) : rd.length >= 4 ? .36 : rd.length === 3 ? .42 : .55) / 5) * 5, novice ? 25 : 30, cap);
+      const bv = tot * wb; let lbMin = lb == null ? 0 : clamp(Math.round(bv * .45 / 15) * 15, 60, 240);
+      if (lb != null && hasEvent && !runRace && p.raceH) { const tg = clamp(Math.round(p.raceH * 60 * .85 / 15) * 15, 90, 300), s0 = Math.min(90, tg); let m = pre ? tg * .7 : s0 + (tg - s0) * Math.min(1, i / Math.max(1, N - 3)); if (rec) m *= .6; lbMin = clamp(Math.round(m / 15) * 15, 60, 300); w.longMin = lbMin; }
+      /* sedute dure: quota comune divisa secondo il peso */
+      const Q = []; let hr = 0, hb = 0;
+      if (testC) Q.push('CTEST'); if (testB) Q.push('TEST');
+      if (!rec && !first && rk !== 'cr') {
+        const q = ch.maxHard || 1; hr = !both ? q : wc < .3 ? 0 : clamp(Math.round(q * wc), q > 1 ? 1 : 0, wb >= .3 && q > 1 ? q - 1 : q); if (both && q === 1 && wc >= .3) hr = i % 2 === (mainRun ? 0 : 1) ? 1 : 0; hb = both ? q - hr : 0;
+        if (p.runInj) hr = Math.min(1, hr);
+        const kr = runKeys(rk, ch.runFocus, dist), kb = !both ? [] : kind === 'polar' ? ['VO2', 'SOGLIA'] : keyTypes({ kind }, ch.focus);
+        const sel = (k, n) => !k.length ? [] : n >= 2 ? k.slice(0, 2).concat(n > 2 ? [k[0]] : []) : n === 1 ? [k[k.length < 2 || i % 3 !== 1 ? (ch.runFocus || ch.focus ? 0 : i % 2) % k.length : 1]] : [];
+        const A = sel(kr, hr), B = sel(kb, hb); Q.push(...(mainRun ? A.concat(B) : B.concat(A)));
+      }
+      /* se il volume è ancora piccolo: prima si accorcia il lungo, poi si toglie la seconda corsa dura */
+      const peekMin = () => Q.filter(t => RUN.has(t)).reduce((a, t) => a + minutesOf({ type: t, step: used[t] || 0, rec, flags: { dist, nov: novice } }), 0);
+      while (lr != null && lrMin > 35 && lrMin + peekMin() > vol * 1.05) lrMin -= 5;
+      if (Q.filter(t => RUN.has(t) && t !== 'CTEST').length > 1 && lrMin + peekMin() > vol * 1.05) { const k = Q.map(t => RUN.has(t) && t !== 'CTEST').lastIndexOf(true); Q.splice(k, 1); }
+      if (lr != null) hard.add(lr);
+      const runT = [], doneD = { bici: new Set(lb != null ? [lb] : []), corsa: new Set(lr != null ? [lr] : []) };
+      Q.forEach(t => {
+        const sp = RUN.has(t) ? 'corsa' : 'bici', cand = (sp === 'corsa' ? rd : bd).filter(d => !doneD[sp].has(d)); let best = null, bs = 1e9;
+        for (const d of cand) { let sc = d * .01; for (const h of hard) { if (h === d) sc += 9; else if (Math.abs(h - d) === 1) sc += h === lr ? 2.5 : 3; } if (lb != null && Math.abs(lb - d) === 1) sc += .5; if (lb === d) sc += 4; if (mid.has(d)) sc += 2; if (ses[d].some(x => isTrain(x.type))) sc += 1.5; if (sc < bs) { bs = sc; best = d; } }
+        if (best == null || bs >= (TESTS.has(t) ? 9 : 5.4)) return;   /* stretta tra due giorni pesanti: diventa facile */
+        doneD[sp].add(best); if (HARD.has(t)) hard.add(best);
+        const x = { type: t, step: TESTS.has(t) ? 0 : step(t), flags: t === 'CGARA' ? { dist } : novice && t === 'CMED' ? { nov: true } : {} }; put(best, x); if (sp === 'corsa') runT.push(minutesOf({ ...x, rec }));
+      });
+      if (lr != null) put(lr, { type: 'CL', min: lrMin, flags: { fin: !rec && !first && rk === 'cc' && ch.runFocus === 'cres' && lrMin >= 75 } });
+      if (lb != null) put(lb, { type: 'LUNGO', min: lbMin, env: 'strada', flags: { fin: ch.focus === 'durata' && !rec && lbMin >= 90 } });
+      /* il resto: corsa facile e fondo */
+      const can = (d, sp) => !doneD[sp].has(d) && (!ses[d].some(x => isTrain(x.type)) || dbl.includes(d));
+      let ez = rd.filter(d => can(d, 'corsa')), rem = vol - (lr != null ? lrMin : 0) - runT.reduce((a, b) => a + b, 0);
+      const n = Math.min(ez.length, Math.max(runT.length || lr != null ? 0 : 1, novice ? Math.round(rem / 20) : Math.floor(rem / 25)));
+      ez = ez.sort((a, b) => (hard.has(a - 1) || hard.has(a + 1) ? 1 : 0) - (hard.has(b - 1) || hard.has(b + 1) ? 1 : 0) || a - b).slice(0, n);
+      ez.forEach((d, k) => { const m = clamp(Math.round(rem / n / 5) * 5, novice ? 20 : 25, 70); put(d, k === 0 && i % 2 === 0 && !rec && rk !== 'cr' && !novice && m >= 35 && m <= 50 && hr < 2 && !p.runInj && !first ? { type: 'CATT' } : { type: 'CF', min: m }); });
+      const zb = bd.filter(d => can(d, 'bici')), brem = bv - lbMin - 65 * (doneD.bici.size - (lb != null ? 1 : 0)), nz = Math.min(zb.length, Math.max(doneD.bici.size ? 0 : 1, Math.floor(brem / 40)));
+      zb.slice(0, nz).forEach(d => put(d, { type: 'Z2', min: clamp(Math.round(brem / nz / 15) * 15, 45, 120) }));
+      placeVar(ses, O, dbl, minDay);
+    }
+    /* bici e corsa lo stesso giorno: prima la seduta dura */
+    ses.forEach(day => { const t = day.filter(x => isTrain(x.type)); if (t.length === 2) { const h = isHard(t[1]) && !isHard(t[0]) ? 1 : 0; t[h].slot = 'M'; t[1 - h].slot = 'S'; } });
+    finishDays(ses, w); weeks.push(w); if (taper) ses.flat().forEach(x => { if (x.type === 'SOGLIA' || x.type === 'CSOG') x.rec = true; });
+    let rm = 0;
+    ses.forEach((l, d) => l.forEach(s => { const x = { ...s, date: addDays(w.start, d), week: i, proto: p.proto || 'c20' }; x.rec = !!s.rec || x.rec; x.min = isRace(x.type) ? x.min : isTrain(x.type) ? minutesOf(x) : x.min || 60; x.tss = tssOf(x); if (RUN.has(x.type) && !isRace(x.type)) rm += x.min; sessions.push(x); }));
+    w.runMin = rm; if (!rec && !taper && !pre) peak = Math.max(peak, Math.min(rm, peak ? peak * growth : rm));
+  }
+  return { start: p.start, end: addDays(start, N * 7 - 1), template: ch.template, focus: ch.focus, cycle: c, weeks, sessions };
+}
+
+/* cambio di punto debole nella corsa, dopo nuovi tempi: stessa logica della bici */
+function runFocusProposal(plan, sessions, run, today) {
+  const pr = plan?.params || {}, ch = pr.choice || {}; if (!ch.multi || !run?.times || !run.timesDate || run.timesDate < plan.start_date || ['cprinc', 'crientro'].includes(ch.tplC)) return null;
+  const k = runExp(run.times), best = runFocusOf(run.times), cur = pr.runFocus !== undefined ? pr.runFocus : ch.runFocus || null, key = JSON.stringify(run.times);
+  if (k == null || best === cur || pr.runFocusSkip === key) return null;
+  const from = addDays(mondayOf(today), 7), dist = isRunRace(pr.q?.raceType) ? pr.q.raceType : '10k', out = [], step = {};
+  sessions.filter(s => s.date < from && !s.rec && s.status === 'fatta' && s.variant !== 'ridotta').forEach(s => step[s.type] = Math.max(step[s.type] ?? -1, s.step ?? 0));
+  (plan.weeks || []).filter(w => w.start >= from && !w.rec && w.kind !== 'taper').forEach(w => {
+    const o = runKeys(w.rkind, cur, dist), n = runKeys(w.rkind, best, dist), rm = o.filter(t => !n.includes(t)), add = n.filter(t => !o.includes(t));
+    rm.forEach((t, i) => { if (!add[i]) return; const s = sessions.find(x => x.date >= w.start && x.date <= addDays(w.start, 6) && x.type === t && x.status === 'prevista' && x.variant === 'normale' && !x.moved_from && !x.coach_note && !x.flags?.edited); if (!s) return;
+      const fl = { ...(s.flags || {}) }; if (add[i] === 'CGARA') fl.dist = dist; const x = { ...s, type: add[i], flags: fl }; x.step = Math.min((step[add[i]] ?? -1) + 1, maxStep(x)); step[add[i]] = x.step; x.min = minutesOf(x); x.tss = tssOf(x);
+      out.push({ id: s.id, date: s.date, from: s, to: x, patch: { type: x.type, step: x.step, min: x.min, tss: x.tss, flags: fl } }); });
+  });
+  out.sort((a, b) => a.date.localeCompare(b.date));
+  return { run: true, cur, best, why: `il tempo cresce con esponente ${k.toFixed(2)} (1,06 è tipico): ${k > 1.1 ? 'perdi più del normale sulle distanze lunghe' : k < 1.045 ? 'le distanze lunghe vanno meglio di quelle corte' : 'profilo equilibrato'}`, changes: out, key, date: run.timesDate, week: out.length ? Math.floor(daysBetween(plan.weeks[0].start, out[0].date) / 7) + 1 : null };
+}
+
+/* ============================================================ fitness: media pesata del carico (42 giorni), per sport */
+function fitness(acts, today, loads = {}) {
+  const day = {}; acts.forEach(a => { if (!a.date || a.date > today) return; const v = loads[a.id] ?? (a.rpe && !isRide(a) && !isRunAct(a) ? rpeLoad(a.minutes, a.rpe) : +a.load || 0), k = isRide(a) ? 'bici' : isRunAct(a) ? 'corsa' : 'altro'; (day[a.date] = day[a.date] || { bici: 0, corsa: 0, altro: 0 })[k] += v; });
+  const first = Object.keys(day).sort()[0]; if (!first) return null;
+  const C = { bici: 0, corsa: 0, altro: 0 }, ser = []; let atl = 0;
+  for (let d = first; d <= today; d = addDays(d, 1)) { const x = day[d] || { bici: 0, corsa: 0, altro: 0 }; let t = 0; for (const k in C) { C[k] += (x[k] - C[k]) / 42; t += x[k]; } atl += (t - atl) / 7;
+    /* correzione della partenza da zero, altrimenti le prime settimane risultano troppo basse */
+    const n = ser.length + 1, k = 1 - Math.pow(41 / 42, n), b = C.bici / k, c = C.corsa / k, o = C.altro / k; ser.push({ date: d, bici: b, corsa: c, altro: o, tot: b + c + o, atl: atl / (1 - Math.pow(6 / 7, n)) }); }
+  const n = ser[ser.length - 1], o = ser[ser.length - 29], tsb = n.tot - n.atl, r = n.tot > 0 ? tsb / n.tot : 0;
+  return { now: n, delta: o ? { tot: n.tot - o.tot, bici: n.bici - o.bici, corsa: n.corsa - o.corsa, altro: n.altro - o.altro } : null, tsb, days: ser.length, ready: ser.length >= 42, state: r < -.45 ? 'troppo' : r < -.08 ? 'produttivo' : r < .25 ? 'fresco' : 'in calo', series: ser };
 }
 
 /* ============================================================ attività: abbinamento previsto / fatto */
 const RIDE = /Ride|Cycling|Bike/i, STRENGTH = /Weight|Strength/i;
 const isRide = a => RIDE.test(a.type || '');
+const isRunAct = a => /Run/i.test(a.type || '');
 /* stessa uscita registrata due volte (es. Zwift e orologio Garmin): si tiene quella con la potenza,
    prendendo la FC dall'altra se manca */
 const tmin = a => { const m = /T(\d\d):(\d\d)/.exec(a.start_local || ''); return m ? +m[1] * 60 + +m[2] : null; };
 function dedupActivities(acts) {
-  const out = [], rides = acts.filter(isRide).sort((a, b) => (a.start_local || '').localeCompare(b.start_local || ''));
+  const out = [], rides = acts.filter(a => isRide(a) || isRunAct(a)).sort((a, b) => (a.start_local || '').localeCompare(b.start_local || ''));
   const drop = new Set();
   for (let i = 0; i < rides.length; i++) for (let j = i + 1; j < rides.length; j++) {
-    const a = rides[i], b = rides[j]; if (a.date !== b.date || drop.has(a.id) || drop.has(b.id)) continue;
+    const a = rides[i], b = rides[j]; if (a.date !== b.date || isRide(a) !== isRide(b) || drop.has(a.id) || drop.has(b.id)) continue;
     const ta = tmin(a), tb = tmin(b); if (ta == null || tb == null) continue;
     const overlap = Math.min(ta + (a.minutes || 0), tb + (b.minutes || 0)) - Math.max(ta, tb);
     if (overlap < Math.min(a.minutes || 0, b.minutes || 0) * .6) continue;
@@ -652,17 +957,18 @@ const rpeLoad = (min, rpe) => Math.round(min / 60 * (rpe / 10) ** 2 * 110);
 /* restituisce le modifiche da applicare alle sedute del giorno */
 function matchDay(sessions, acts) {
   const out = [], used = new Set();
-  const bikeS = sessions.filter(s => BIKE.has(s.type) && ['prevista', 'fatta'].includes(s.status));
-  const rides = acts.filter(isRide).sort((a, b) => (a.start_local || '').localeCompare(b.start_local || ''));
-  bikeS.forEach((s, i) => {
-    const a = rides[i]; if (!a) return; used.add(a.id);
-    const pl = s.tss || tssOf(s), pm = s.min || minutesOf(s);
-    let kind = 'ok';
-    if (a.minutes < pm * .7) kind = 'short'; else if (a.minutes > pm * 1.25) kind = 'long';
-    if (a.load && pl && a.load > pl * 1.35 && kind !== 'long') kind = 'hard';
-    out.push({ session: s, activity: a, patch: { status: 'fatta', actual: { min: a.minutes, load: a.load, kind, activity_id: a.id, ef: a.ef, decoupling: a.decoupling } } });
+  [[BIKE, isRide], [RUN, isRunAct]].forEach(([set, is]) => {
+    const plan = sessions.filter(s => set.has(s.type) && ['prevista', 'fatta'].includes(s.status)), done = acts.filter(is).sort((a, b) => (a.start_local || '').localeCompare(b.start_local || ''));
+    plan.forEach((s, i) => {
+      const a = done[i]; if (!a) return; used.add(a.id);
+      const red = s.variant === 'ridotta', pl = red ? tssOf(s) : s.tss || tssOf(s), pm = red ? minutesOf(s) : s.min || minutesOf(s);
+      let kind = 'ok';
+      if (a.minutes < pm * .7) kind = 'short'; else if (a.minutes > pm * 1.25) kind = 'long';
+      if (a.load && pl && a.load > pl * 1.35 && kind !== 'long') kind = 'hard';
+      out.push({ session: s, activity: a, patch: { status: 'fatta', actual: { min: a.minutes, load: a.load, kind, activity_id: a.id, ef: a.ef, decoupling: a.decoupling, ...(a.distance ? { km: +(a.distance / 1000).toFixed(2) } : {}) } } });
+    });
   });
-  const others = sessions.filter(s => !BIKE.has(s.type) && ['ALTRO', 'PESI'].includes(s.type) && s.status === 'prevista');
+  const others = sessions.filter(s => ['ALTRO', 'PESI'].includes(s.type) && s.status === 'prevista');
   const oacts = acts.filter(a => !isRide(a) && !used.has(a.id));
   others.forEach(s => {
     const a = oacts.find(x => !used.has(x.id) && (s.type === 'PESI' ? STRENGTH.test(x.type) : !STRENGTH.test(x.type))) || oacts.find(x => !used.has(x.id)); if (!a) return; used.add(a.id);
@@ -674,11 +980,24 @@ function matchDay(sessions, acts) {
 
 /* ============================================================ punteggio di esecuzione
    Confronta le ripetute dell'attività (intervalli di Intervals.icu) con il bersaglio della seduta. */
-const EXEC_TYPES = new Set(['SOGLIA', 'VO2', 'SS', 'TEMPO', 'FORZA', 'ANAER']);
+const EXEC_TYPES = new Set(['SOGLIA', 'VO2', 'SS', 'TEMPO', 'FORZA', 'ANAER', 'CSOG', 'CVO2', 'CMED', 'CGARA']);
+const ivV = x => x.average_speed ?? (x.distance && ivT(x) ? x.distance / ivT(x) : null);
+function execRun(s, thr, intervals) {
+  if (!thr || !Array.isArray(intervals) || !intervals.length) return null;
+  const tgt = []; workout(s).forEach(it => { if (it.rep) for (let k = 0; k < it.rep; k++) tgt.push(it.items[0]); else if (!it.wu && !it.cd) tgt.push(it); }); if (!tgt.length) return null;
+  const V = 1000 / thr, L = intervals.slice().sort((a, b) => (a.start_index ?? a.start_time ?? 0) - (b.start_index ?? b.start_time ?? 0)).filter(x => ivV(x) > 0 && ivT(x) >= tgt[0].d * .4);
+  let work = L.filter(x => x.type === 'WORK'); const lo0 = tgt[0].lo; if (work.length < tgt.length * .6) work = L.filter(x => ivV(x) / V * 100 >= lo0 - 9);
+  const reps = tgt.map((t, i) => { const a = work[i], lo = Math.round(paceAt(thr, t.lo)), hi = Math.round(paceAt(thr, t.hi)); if (!a) return { pace: 1, lo, hi, w: null, st: 'miss', score: 0 };
+    const p = ivV(a) / V * 100, dur = ivT(a), stt = p < t.lo - 1 ? 'low' : p > t.hi + 1.5 ? 'high' : 'ok', ps = stt === 'ok' ? 100 : stt === 'low' ? Math.max(0, 100 - (t.lo - p) * 6) : Math.max(60, 100 - (p - t.hi) * 4);
+    return { pace: 1, lo, hi, w: Math.round(1000 / ivV(a)), dur, st: stt, score: Math.round(ps * .7 + Math.min(1, dur / t.d) * 30) }; });
+  const score = Math.round(reps.reduce((a, r) => a + r.score, 0) / reps.length), low = reps.filter(r => r.st === 'low').length, high = reps.filter(r => r.st === 'high').length, miss = reps.filter(r => r.st === 'miss').length, b = ` (bersaglio ${fmPace(reps[0].hi)}-${fmPace(reps[0].lo)} /km)`;
+  return { score, reps, note: miss ? `${miss} ${miss > 1 ? 'ripetute non trovate' : 'ripetuta non trovata'}` : low ? (low === 1 ? 'Una ripetuta più lenta del bersaglio' : `${low} ripetute più lente del bersaglio`) + b : high > reps.length / 2 ? 'Ripetute più veloci del bersaglio' + b : 'Ripetute nel bersaglio' };
+}
 const ivW = x => x.average_watts ?? x.avg_watts ?? x.icu_average_watts ?? null;
 const ivT = x => x.moving_time ?? x.elapsed_time ?? ((x.end_time ?? 0) - (x.start_time ?? 0));
 const ivHR = x => x.average_heartrate ?? x.avg_hr ?? null;
-function execScore(s, ftp, intervals) {
+function execScore(s, ftp, intervals, thr) {
+  if (RUN.has(s.type)) return EXEC_TYPES.has(s.type) ? execRun(s, thr, intervals) : null;
   if (!EXEC_TYPES.has(s.type) || !ftp || !Array.isArray(intervals) || !intervals.length) return null;
   const tgt = []; workout(s, ftp).forEach(it => { if (it.rep) for (let k = 0; k < it.rep; k++) it.items.filter(x => x.txt !== 'rec' && x.lo > 60).forEach(x => tgt.push(x)); });
   if (!tgt.length) return null;
@@ -707,6 +1026,7 @@ function execScore(s, ftp, intervals) {
 /* valori del test letti dagli intervalli dell'attività (il coach controlla e approva) */
 function testFromIntervals(s, intervals) {
   if (!Array.isArray(intervals) || !intervals.length) return null;
+  if (s.type === 'CTEST') { const x = intervals.filter(i => ivV(i) > 0 && ivT(i) >= 1620 && ivT(i) <= 2100).sort((a, b) => ivV(b) - ivV(a))[0]; return x ? { rpace: Math.round(1000 / ivV(x)), rhr: ivHR(x) ? Math.round(ivHR(x)) : null } : null; }
   const pick = (a, b) => intervals.filter(x => ivW(x) && ivT(x) >= a && ivT(x) <= b).sort((x, y) => ivW(y) - ivW(x))[0];
   const r = x => x ? Math.round(ivW(x)) : null, h = x => x && ivHR(x) ? Math.round(ivHR(x)) : null;
   if (s.type === 'PTEST1') { const sp = pick(3, 20), m1 = pick(45, 80), m5 = pick(240, 360); return sp || m1 || m5 ? { p5s: r(sp), p1m: r(m1), p5m: r(m5) } : null; }
@@ -718,25 +1038,30 @@ function testFromIntervals(s, intervals) {
 
 /* ============================================================ segnali dall'allenamento */
 function trainSig(today, sessions, acts) {
-  const from = addDays(today, -28), ef = [], dec = [], keys = [];
+  const from = addDays(today, -28), ef = [], ref = [], dec = [], keys = [];
   sessions.forEach(s => {
     if (s.date < from || s.date >= today) return;
     const a = s.actual || {};
     if ((s.type === 'Z2' || s.type === 'LUNGO') && s.status === 'fatta') { if (a.ef) ef.push({ d: s.date, v: +a.ef }); if (a.decoupling != null && (a.min || 0) >= 60) dec.push({ d: s.date, v: +a.decoupling }); }
-    if (KEY.has(s.type) && s.type !== 'LUNGO' && s.variant !== 'ridotta' && ['fatta', 'saltata'].includes(s.status)) keys.push({ d: s.date, ok: s.status === 'fatta' && a.kind !== 'short' && !(a.exec && a.exec.score < 70) });
+    if ((s.type === 'CF' || s.type === 'CL') && s.status === 'fatta') { if (a.ef) ref.push({ d: s.date, v: +a.ef }); if (a.decoupling != null && (a.min || 0) >= 60) dec.push({ d: s.date, v: +a.decoupling }); }
+    if (KEY.has(s.type) && !isLong(s.type) && s.variant !== 'ridotta' && ['fatta', 'saltata'].includes(s.status)) keys.push({ d: s.date, ok: s.status === 'fatta' && a.kind !== 'short' && !(a.exec && a.exec.score < 70) });
   });
   const A = x => avg(x.map(y => y.v)), rec = ef.filter(x => x.d >= addDays(today, -7)), old = ef.filter(x => x.d < addDays(today, -7));
   const efNow = rec.length ? A(rec) : null, efBase = old.length ? A(old) : null, efPct = efNow && efBase ? (efNow / efBase - 1) * 100 : null;
   const lastDec = dec.length ? dec.sort((a, b) => a.d.localeCompare(b.d))[dec.length - 1].v : null;
+  const rr = ref.filter(x => x.d >= addDays(today, -7)), ro = ref.filter(x => x.d < addDays(today, -7)), rEfNow = rr.length ? A(rr) : null, rEfB = ro.length ? A(ro) : null, rEfPct = rEfNow && rEfB ? (rEfNow / rEfB - 1) * 100 : null;
   const k14 = keys.filter(x => x.d >= addDays(today, -14));
+  /* minuti di corsa: ultimi 7 giorni contro la settimana più alta delle 3 precedenti (così lo scarico non falsa il confronto) */
+  let r7 = 0; const rw = [0, 0, 0]; acts.filter(isRunAct).forEach(a => { if (a.date >= today || a.date < from) return; const k = Math.floor((daysBetween(a.date, today) - 1) / 7); if (k === 0) r7 += a.minutes || 0; else if (k <= 3) rw[k - 1] += a.minutes || 0; });
+  const runTop = Math.max(...rw), runRatio = runTop >= 40 ? r7 / runTop : null;
   /* carico 7 / 28 giorni dalle attività */
-  const load = {}; acts.forEach(a => { if (a.date >= from && a.date < today) load[a.date] = (load[a.date] || 0) + (a.rpe && !isRide(a) ? rpeLoad(a.minutes, a.rpe) : (a.load || 0)); });
+  const load = {}; acts.forEach(a => { if (a.date >= from && a.date < today) load[a.date] = (load[a.date] || 0) + (a.rpe && !isRide(a) && !isRunAct(a) ? rpeLoad(a.minutes, a.rpe) : (a.load || 0)); });
   let a7 = 0, c28 = 0; for (let i = 1; i <= 28; i++) { const v = load[addDays(today, -i)] || 0; c28 += v; if (i <= 7) a7 += v; }
   const firstAct = acts.map(a => a.date).sort()[0];
   const acwr = c28 > 0 && firstAct && daysBetween(firstAct, today) >= 21 ? (a7 / 7) / (c28 / 28) : null;
   let score = null;
-  if (efNow != null || lastDec != null || k14.length) { score = 100; if (efPct != null && efPct < -2) score -= (-efPct - 2) * 10; if (lastDec != null) score -= lastDec > 8 ? 20 : lastDec > 6 ? 10 : 0; score -= k14.filter(x => !x.ok && x.d >= addDays(today, -7)).length * 20; score = clamp(score, 0, 100); }
-  return { efNow, efPct, lastDec, keysOk: k14.filter(x => x.ok).length, keysTot: k14.length, keysFail7: keys.filter(x => !x.ok && x.d >= addDays(today, -7)).length, acwr, score };
+  if (efNow != null || rEfNow != null || lastDec != null || k14.length) { score = 100; if (rEfPct != null && rEfPct < -2 && !(efPct < rEfPct)) score -= (-rEfPct - 2) * 10; if (efPct != null && efPct < -2) score -= (-efPct - 2) * 10; if (lastDec != null) score -= lastDec > 8 ? 20 : lastDec > 6 ? 10 : 0; score -= k14.filter(x => !x.ok && x.d >= addDays(today, -7)).length * 20; score = clamp(score, 0, 100); }
+  return { efNow, efPct, rEfNow, rEfPct, runMin7: r7, runRatio, lastDec, keysOk: k14.filter(x => x.ok).length, keysTot: k14.length, keysFail7: keys.filter(x => !x.ok && x.d >= addDays(today, -7)).length, acwr, score };
 }
 
 /* ============================================================ fabbisogno di sonno
@@ -745,7 +1070,7 @@ function trainSig(today, sessions, acts) {
 function sleepNeed(date, W, acts = [], age = null) {
   const base = !age ? 8 : age < 35 ? 8 : age < 65 ? 8 - (age - 35) / 30 * .5 : 7.5;
   const y = addDays(date, -1);
-  const L = acts.filter(a => a.date === y).reduce((t, a) => t + (a.rpe && !isRide(a) ? rpeLoad(a.minutes, a.rpe) : (a.load || 0)), 0);
+  const L = acts.filter(a => a.date === y).reduce((t, a) => t + (a.rpe && !isRide(a) && !isRunAct(a) ? rpeLoad(a.minutes, a.rpe) : (a.load || 0)), 0);
   const load = clamp((L - 60) / 120 * .5, 0, .5);
   const prev = [1, 2, 3].map(i => W[addDays(date, -i)]?.sleep_secs).filter(x => x > 0).map(x => x / 3600);
   const debt = prev.length ? clamp(avg(prev.map(h => Math.max(0, base - h))) * .33, 0, .75) : 0;
@@ -754,7 +1079,7 @@ function sleepNeed(date, W, acts = [], age = null) {
   const need = clamp(Math.round((base + load + debt + hrvAdj) * 6) / 6, 7, 9);
   return { need, base: Math.round(base * 6) / 6, load: Math.round(load * 60), debt: Math.round(debt * 60), hrv: Math.round(hrvAdj * 60) };
 }
-const fmH = h => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+const fmH = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
 
 /* ============================================================ prontezza */
 const RW = { hrv: .15, hrv7: .15, sleep: .15, sleep3: .1, hrs: .05, fc: .1, forma: .1, risp: .1, dom: .1 };
@@ -802,7 +1127,7 @@ function readiness(today, W, checkin, sig, opt = {}) {
 /* ============================================================ decisione del mattino
    ses: sedute da oggi a +6 giorni (stato attuale) · r: prontezza · ctx: {ill, reentry} */
 const SEMN = { G: 'Verde', Y: 'Giallo', R: 'Rosso' };
-const FEM = new Set(['SOGLIA', 'FORZA', 'ANAER', 'LUNGO', 'OPEN', 'GARA']);
+const FEM = new Set(['CF', 'CSAL', 'CSOG', 'CATT', 'RGARA', 'SOGLIA', 'FORZA', 'ANAER', 'LUNGO', 'OPEN', 'GARA']);
 const g = (t, w) => w + (FEM.has(t) ? 'a' : 'o');
 function decide(today, ses, r, ctx = {}) {
   const changes = [], msg = [], sem = r.sem;
@@ -811,7 +1136,7 @@ function decide(today, ses, r, ctx = {}) {
   const isKey = s => KEY.has(s.type) && s.variant !== 'ridotta';
   const ch = (s, patch, m) => { changes.push({ id: s.id, patch, msg: m }); Object.assign(s, patch); };
   if (ctx.ill) {
-    day.filter(s => BIKE.has(s.type) || s.type === 'ALTRO' || s.type === 'PESI').forEach(s => ch(s, { status: 'annullata', note: 'Malanno segnalato' }, `${NOME[s.type]} ${g(s.type, 'annullat')}: oggi riposo.`));
+    day.filter(s => isTrain(s.type) || s.type === 'ALTRO' || s.type === 'PESI').forEach(s => ch(s, { status: 'annullata', note: 'Malanno segnalato' }, `${NOME[s.type]} ${g(s.type, 'annullat')}: oggi riposo.`));
     const t = ses.find(s => s.date === addDays(today, 1) && isKey(s) && s.status === 'prevista'); if (t) ch(t, { variant: 'ridotta' }, `Domani ${NOME[t.type].toLowerCase()} in versione ridotta.`);
     msg.push('Malanno segnalato: oggi riposo o al massimo Z1 molto leggero. Se domani persiste, segnalalo di nuovo.');
     return { changes, msg };
@@ -820,14 +1145,16 @@ function decide(today, ses, r, ctx = {}) {
   if (sem === 'Y') {
     day.forEach(s => {
       if (TESTS.has(s.type)) { const to = moveTarget(s, ses, today); if (to) ch(s, { date: to, moved_from: s.date }, `${NOME[s.type]} spostato a ${GGF[dow(to)].toLowerCase()}: i test si fanno da freschi.`); else ch(s, { variant: 'ridotta' }, `${NOME[s.type]} rimandato: oggi Z2 facile.`); }
-      else if (isKey(s) || s.type === 'Z2' || s.type === 'OPEN') ch(s, { variant: 'ridotta' }, `${NOME[s.type]} in versione ridotta.`);
+      else if (isKey(s) || ['Z2', 'OPEN', 'CF', 'CATT'].includes(s.type)) ch(s, { variant: 'ridotta' }, `${NOME[s.type]} in versione ridotta.`);
     });
     if (!changes.length) msg.push('Giallo, ma oggi non ci sono sedute da modificare.');
   }
   if (sem === 'R') {
     day.forEach(s => {
-      if (isKey(s) && s.type !== 'LUNGO') { const to = moveTarget(s, ses, today); if (to) ch(s, { date: to, moved_from: s.date }, `${NOME[s.type]} ${g(s.type, 'spostat')} a ${GGF[dow(to)].toLowerCase()}.`); else ch(s, { status: 'saltata', note: 'Rosso: nessun giorno libero in settimana' }, `${NOME[s.type]} ${g(s.type, 'saltat')}: nessun giorno adatto in settimana.`); }
+      if (RUN.has(s.type) && isKey(s) && !isLong(s.type) && !TESTS.has(s.type)) ch(s, { status: 'saltata', note: 'Rosso: la corsa intensa non si recupera' }, `${NOME[s.type]} ${g(s.type, 'saltat')}: con il rosso la corsa intensa non si sposta, per non sommare impatto. Se te la senti, 20-30' di camminata.`);
+      else if (isKey(s) && !isLong(s.type)) { const to = moveTarget(s, ses, today); if (to) ch(s, { date: to, moved_from: s.date }, `${NOME[s.type]} ${g(s.type, 'spostat')} a ${GGF[dow(to)].toLowerCase()}.`); else ch(s, { status: 'saltata', note: 'Rosso: nessun giorno libero in settimana' }, `${NOME[s.type]} ${g(s.type, 'saltat')}: nessun giorno adatto in settimana.`); }
       else if (BIKE.has(s.type)) ch(s, { variant: 'ridotta' }, `${NOME[s.type]} ${g(s.type, 'ridott')} a Z1-Z2 leggero.`);
+      else if (RUN.has(s.type) && !isRace(s.type)) ch(s, { variant: 'ridotta' }, `${NOME[s.type]} ${g(s.type, 'ridott')}, molto facile. Se le gambe fanno male, riposa.`);
       else if (s.type === 'ALTRO') msg.push('Altro sport: oggi tienilo leggero, oppure saltalo.');
     });
     msg.push('Rosso: oggi recupero.');
@@ -846,7 +1173,8 @@ function moveTarget(s, ses, today) {
   const end = addDays(mondayOf(today), 6);
   for (let d = addDays(today, 1); d <= end; d = addDays(d, 1)) {
     const on = ses.filter(x => x.date === d && x.status === 'prevista');
-    if (on.some(x => KEY.has(x.type) || isHard(x) || x.type === 'GARA')) continue;
+    if (on.some(x => KEY.has(x.type) || isHard(x) || isRace(x.type))) continue;
+    if (on.some(x => isTrain(x.type) && sportOf(x) !== sportOf(s))) continue;   /* bici e corsa: non si accumulano nello stesso giorno */
     const next = ses.filter(x => x.date === addDays(d, 1) && x.status === 'prevista');
     if (next.some(isHard) && d !== end && !TESTS.has(s.type)) continue;
     return d;
@@ -856,7 +1184,7 @@ function moveTarget(s, ses, today) {
 /* applica la decisione: la seduta spostata prende il posto del fondo del giorno di arrivo */
 function expandMoves(changes, ses) {
   const extra = [];
-  changes.forEach(c => { if (c.patch.date) { const z = ses.find(x => x.date === c.patch.date && x.type === 'Z2' && x.status === 'prevista' && x.id !== c.id); if (z) extra.push({ id: z.id, patch: { status: 'annullata', note: 'Sostituito dalla seduta spostata' }, msg: '' }); } });
+  changes.forEach(c => { if (c.patch.date) { const z = ses.find(x => x.date === c.patch.date && x.type === (RUN.has(ses.find(y => y.id === c.id)?.type) ? 'CF' : 'Z2') && x.status === 'prevista' && x.id !== c.id); if (z) extra.push({ id: z.id, patch: { status: 'annullata', note: 'Sostituito dalla seduta spostata' }, msg: '' }); } });
   return changes.concat(extra);
 }
 
@@ -869,6 +1197,11 @@ function weekRule(monday, sig, thisWeek, lastWeek) {
       if (p != null && s.step > p) ch.push({ id: s.id, patch: { step: p }, msg: '' });
     });
     msg.push(`Carico degli ultimi 7 giorni ${sig.acwr.toFixed(2)} volte la media di 28: questa settimana le sedute chiave non aumentano.`);
+  }
+  if (sig.runRatio > 1.3 && sig.runMin7 >= 60) {
+    const l = thisWeek.filter(s => (s.type === 'CF' || s.type === 'CL') && !s.rec && s.status === 'prevista' && s.min > 30);
+    l.forEach(s => { const m = Math.max(25, Math.round(s.min * .85 / 5) * 5); ch.push({ id: s.id, patch: { min: m, tss: tssOf({ ...s, min: m }) }, msg: '' }); });
+    if (l.length) msg.push(`Minuti di corsa saliti in fretta (${sig.runRatio.toFixed(2)} volte la settimana più alta delle 3 precedenti): corse facili e lungo ridotti del 15%.`);
   }
   return { changes: ch, msg };
 }
@@ -884,8 +1217,9 @@ function alertsFor(today, ctx) {
   if (r?.info?.hrvLow7 >= 5) add('hrv', 'medio', `HRV sotto il range in ${r.info.hrvLow7} degli ultimi 7 giorni.`);
   if (sig?.keysFail7 >= 2) add('chiave', 'medio', `${sig.keysFail7} sedute chiave non riuscite negli ultimi 7 giorni: valuta di ripetere la settimana.`);
   if (sig?.acwr > 1.5) add('carico', 'medio', `Carico cresciuto troppo in fretta (rapporto 7/28 giorni ${sig.acwr.toFixed(2)}).`);
+  if (sig?.runRatio > 1.3 && sig.runMin7 >= 60) add('corsa', 'medio', `Corsa aumentata troppo in fretta: ${Math.round(sig.runMin7)} minuti in 7 giorni, ${sig.runRatio.toFixed(2)} volte la settimana più alta delle 3 precedenti.`);
   if (planActive && lastActivity && daysBetween(lastActivity, today) >= 6) add('inattivo', 'basso', `Nessuna attività da ${daysBetween(lastActivity, today)} giorni.`);
-  testsDone.forEach(t => add('test-' + t.id.slice(0, 8), 'basso', `${t.flags?.ptest ? 'Test di profilo completato' : 'Test FTP fatto'} il ${t.date.slice(8)}/${t.date.slice(5, 7)}: controlla i valori letti dall\'attività e approva la nuova FTP.`));
+  testsDone.forEach(t => add('test-' + t.id.slice(0, 8), 'basso', t.type === 'CTEST' ? `Test di corsa fatto il ${t.date.slice(8)}/${t.date.slice(5, 7)}: controlla passo e FC letti dall\'attività e approva il nuovo passo di soglia.` : `${t.flags?.ptest ? 'Test di profilo completato' : 'Test FTP fatto'} il ${t.date.slice(8)}/${t.date.slice(5, 7)}: controlla i valori letti dall\'attività e approva la nuova FTP.`));
   if (pending) add('approvazione', 'medio', 'Decisione di oggi in attesa della tua approvazione.');
   return A;
 }
@@ -901,7 +1235,12 @@ function ftpFromTest(proto, v) {
    iv: client Intervals.icu dell'atleta { get(path), post(path, body), put(path, body) } */
 
 const mapWellness = (aid, w) => ({ athlete_id: aid, date: w.id, hrv: w.hrv ?? null, rhr: w.restingHR ?? null, sleep_secs: w.sleepSecs ?? null, sleep_score: w.sleepScore ?? null, respiration: w.respiration ?? null, ctl: w.ctl ?? null, atl: w.atl ?? null, raw: { readiness: w.readiness ?? null, soreness: w.soreness ?? null, fatigue: w.fatigue ?? null, stress: w.stress ?? null, weight: w.weight ?? null } });
-const mapActivity = (aid, a) => ({ athlete_id: aid, id: String(a.id), date: (a.start_date_local || '').slice(0, 10), start_local: a.start_date_local || null, type: a.type || 'Other', name: a.name || '', minutes: Math.round((a.moving_time || a.elapsed_time || 0) / 60), load: a.icu_training_load ?? null, avg_w: a.icu_average_watts ?? a.average_watts ?? null, np: a.icu_weighted_avg_watts ?? null, avg_hr: a.average_heartrate ?? null, ef: a.icu_efficiency_factor ?? null, decoupling: a.decoupling ?? null, rpe: a.icu_rpe ?? a.rpe ?? null, trainer: !!a.trainer });
+const mapActivity = (aid, a) => ({ athlete_id: aid, id: String(a.id), date: (a.start_date_local || '').slice(0, 10), start_local: a.start_date_local || null, type: a.type || 'Other', name: a.name || '', minutes: Math.round((a.moving_time || a.elapsed_time || 0) / 60), load: a.icu_training_load ?? null, avg_w: a.icu_average_watts ?? a.average_watts ?? null, np: a.icu_weighted_avg_watts ?? null, avg_hr: a.average_heartrate ?? null, ef: isRunAct(a) ? (a.distance && a.moving_time && a.average_heartrate ? +(a.distance / (a.moving_time / 60) / a.average_heartrate).toFixed(3) : null) : a.icu_efficiency_factor ?? null, distance: a.distance ?? null, decoupling: a.decoupling ?? null, rpe: a.icu_rpe ?? a.rpe ?? null, trainer: !!a.trainer });
+/* se il database non ha ancora la colonna distance, si salva tutto il resto */
+async function saveActs(db, rows) {
+  try { await db.upsert('activities', rows, 'athlete_id,id'); }
+  catch (e) { if (!/distance/i.test(e.message || '')) throw e; await db.upsert('activities', rows.map(({ distance, ...r }) => r), 'athlete_id,id'); }
+}
 const semRank = { G: 0, Y: 1, R: 2 };
 const hash = s => { let h = 0; for (let i = 0; i < s.length; i++)h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); };
 
@@ -912,8 +1251,10 @@ async function syncAthlete(db, iv, aid, opt = {}) {
   /* 1. dati da Intervals */
   const wl = await iv.get(`/athlete/${iid}/wellness?oldest=${from}&newest=${today}`);
   if (Array.isArray(wl) && wl.length) await db.upsert('wellness', wl.map(w => mapWellness(aid, w)), 'athlete_id,date');
-  const al = await iv.get(`/athlete/${iid}/activities?oldest=${from}&newest=${today}`);
-  if (Array.isArray(al) && al.length) await db.upsert('activities', al.map(a => mapActivity(aid, a)), 'athlete_id,id');
+  /* la prima volta si scaricano 180 giorni, per calcolare la fitness */
+  const older = await db.select('activities', { eq: { athlete_id: aid }, gte: { date: addDays(today, -180) }, lte: { date: addDays(today, -60) } });
+  const al = await iv.get(`/athlete/${iid}/activities?oldest=${older.length ? from : addDays(today, -180)}&newest=${today}`);
+  if (Array.isArray(al) && al.length) for (let i = 0; i < al.length; i += 200) await saveActs(db, al.slice(i, i + 200).map(a => mapActivity(aid, a)));
   const W = {}; (await db.select('wellness', { eq: { athlete_id: aid }, gte: { date: from } })).forEach(w => W[w.date] = w);
   const acts = dedupActivities(await db.select('activities', { eq: { athlete_id: aid }, gte: { date: from } }));
   const [plan] = await db.select('plans', { eq: { athlete_id: aid, status: 'attivo' } });
@@ -932,11 +1273,11 @@ async function syncAthlete(db, iv, aid, opt = {}) {
     if (d < today) for (const s of day.filter(x => x.status === 'prevista' && x.type !== 'RIP')) { await upd(s, { status: 'saltata', note: s.note || 'Nessuna attività registrata' }); log.push(`${d}: ${NOME[s.type]} saltata`); }
   }
   /* esecuzione delle sedute chiave e lettura dei test, dagli intervalli dell'attività (una volta per seduta) */
-  for (const se of ses.filter(x => x.status === 'fatta' && x.actual?.activity_id && x.date >= addDays(today, -3) && x.variant !== 'ridotta' && ((EXEC_TYPES.has(x.type) && x.actual.exec === undefined) || ((x.type === 'TEST' || x.type === 'PTEST1') && x.actual.auto === undefined)))) {
+  for (const se of ses.filter(x => x.status === 'fatta' && x.actual?.activity_id && x.date >= addDays(today, -3) && x.variant !== 'ridotta' && ((EXEC_TYPES.has(x.type) && x.actual.exec === undefined) || (['TEST', 'PTEST1', 'CTEST'].includes(x.type) && x.actual.auto === undefined)))) {
     let ivs = null;
     try { const a = await iv.get(`/activity/${se.actual.activity_id}?intervals=true`); ivs = a?.icu_intervals || a?.intervals || null; } catch (e) { log.push('intervalli non letti: ' + e.message); }
     const patch = { ...se.actual };
-    if (EXEC_TYPES.has(se.type)) patch.exec = execScore(se, ath.ftp, ivs);
+    if (EXEC_TYPES.has(se.type)) patch.exec = execScore(se, ath.ftp, ivs, ath.run?.pace);
     else patch.auto = testFromIntervals(se, ivs);
     await upd(se, { actual: patch });
   }
@@ -985,12 +1326,12 @@ async function syncAthlete(db, iv, aid, opt = {}) {
   out.push = await pushToday(db, iv, ath, ses, today);
 
   /* 6. avvisi per il coach */
-  const testsDone = ses.filter(s => s.type === 'TEST' && s.status === 'fatta' && !s.actual?.result && s.variant !== 'ridotta').sort((a, b) => a.date.localeCompare(b.date)).slice(-1);
+  const testsDone = ['TEST', 'CTEST'].flatMap(t => ses.filter(s => s.type === t && s.status === 'fatta' && !s.actual?.result && s.variant !== 'ridotta').sort((a, b) => a.date.localeCompare(b.date)).slice(-1));
   const open = await db.select('alerts', { eq: { athlete_id: aid, resolved: false } });
   /* avvisi legati a un giorno: scadono dopo 3 giorni; le approvazioni a fine giornata */
   for (const o of open) if ((o.kind === 'approvazione' && o.date < today) || (/^(malanno|respirazione|rossi)$/.test(o.kind) && o.date < addDays(today, -2))) { await db.update('alerts', { resolved: true }, { id: o.id }); o.resolved = true; }
   for (const x of decRows) if (x.status === 'in_attesa' && x.date < today) await db.update('decisions', { status: 'rifiutata' }, { athlete_id: aid, date: x.date });
-  const persistent = k => /^test-|^inattivo$|^carico$|^chiave$|^hrv$/.test(k);
+  const persistent = k => /^test-|^inattivo$|^carico$|^corsa$|^chiave$|^hrv$/.test(k);
   const al2 = alertsFor(today, { r, sig, decisions: decs, checkin, lastActivity: lastAct, planActive: true, testsDone, pending: dec?.status === 'in_attesa' })
     .filter(a => !(persistent(a.kind) && open.some(o => o.kind === a.kind && o.date >= addDays(today, a.kind.startsWith('test-') ? -60 : -7))));
   if (al2.length) await db.upsert('alerts', al2.map(a => ({ ...a, athlete_id: aid })), 'athlete_id,date,kind', true);
@@ -1003,10 +1344,10 @@ async function pushToday(db, iv, ath, ses, today) {
   const iid = ath.intervals_id, res = { sent: 0, removed: 0 };
   /* solo il piano attivo: le sedute di un piano sostituito non partono, e se già inviate vengono tolte */
   const [plan] = await db.select('plans', { eq: { athlete_id: ath.id, status: 'attivo' } }), mine = s => plan && s.plan_id === plan.id;
-  const go = ses.filter(s => mine(s) && s.date === today && s.status === 'prevista' && BIKE.has(s.type) && s.type !== 'GARA');
+  const go = ses.filter(s => mine(s) && s.date === today && s.status === 'prevista' && isTrain(s.type) && !isRace(s.type));
   const ev = [];
   for (const s of go) {
-    const body = { category: 'WORKOUT', start_date_local: `${today}T00:00:00`, type: 'Ride', name: `C11 · ${NOME[s.type]}${s.variant === 'ridotta' ? ' (ridotta)' : ''}`, description: toIntervals(s, ath.ftp), moving_time: (s.min || 60) * 60, external_id: `c11-${s.id}` };
+    const body = { category: 'WORKOUT', start_date_local: `${today}T00:00:00`, type: RUN.has(s.type) ? 'Run' : 'Ride', name: `C11 · ${NOME[s.type]}${s.variant === 'ridotta' ? ' (ridotta)' : ''}`, description: toIntervals(s, ath.ftp), moving_time: (s.min || 60) * 60, external_id: `c11-${s.id}` };
     const h = hash(JSON.stringify(body)); if (s.push_hash === h && s.pushed_date === today) continue;
     ev.push({ s, body, h });
   }
@@ -1075,12 +1416,31 @@ async function setFtp(db, iv, aid, v, by) {
   if (v.pp) await db.insert('pp_history', [{ athlete_id: aid, date: v.date, pp: v.pp }]);
   if (v.source === 'test' || v.alertKind) {
     /* un risultato nuovo chiude tutti i test ancora in attesa */
-    for (const o of await db.select('alerts', { eq: { athlete_id: aid, resolved: false } })) if (o.kind.startsWith('test-')) await db.update('alerts', { resolved: true }, { id: o.id });
+    for (const o of await db.select('alerts', { eq: { athlete_id: aid, resolved: false } })) if (o.kind === v.alertKind || (o.kind.startsWith('test-') && !/corsa/i.test(o.text || ''))) await db.update('alerts', { resolved: true }, { id: o.id });
     for (const s of await db.select('sessions', { eq: { athlete_id: aid, type: 'TEST', status: 'fatta' } })) if (!s.actual?.result && s.id !== v.session_id) await db.update('sessions', { actual: { ...(s.actual || {}), result: { superato: true } } }, { id: s.id });
   }
   let warning = null;
   try { const body = { ftp: v.ftp, indoor_ftp: v.ftp }; if (v.lthr) body.lthr = v.lthr; await iv.put(`/athlete/${ath.intervals_id}/sport-settings/Ride`, body); }
   catch (e) { warning = 'FTP salvata nell\'app, ma non aggiornata su Intervals: ' + (e.message || e); }
+  return { ok: true, warning };
+}
+
+/* passo e FC di soglia della corsa: database e impostazioni di Intervals (che salva il passo in metri al secondo) */
+async function setRun(db, iv, aid, v, by) {
+  const [ath] = await db.select('athletes', { eq: { id: aid } }), old = ath.run || {};
+  const run = { ...old, ...(v.pace ? { pace: v.pace } : {}), ...(v.lthr ? { lthr: v.lthr } : {}), ...(v.times ? { times: { ...(old.times || {}), ...v.times }, timesDate: v.date } : {}) };
+  await db.update('athletes', { run }, { id: aid });
+  if (v.pace) await db.insert('run_history', [{ athlete_id: aid, date: v.date, pace: v.pace, lthr: v.lthr || null, source: v.source || 'manuale', created_by: by }]);
+  if (v.session_id) { const [s] = await db.select('sessions', { eq: { id: v.session_id } }); if (s) await db.update('sessions', { actual: { ...(s.actual || {}), result: { pace: v.pace, lthr: v.lthr || null } } }, { id: s.id }); }
+  if (v.source === 'test') {
+    for (const o of await db.select('alerts', { eq: { athlete_id: aid, resolved: false } })) if (o.kind.startsWith('test-') && /corsa/i.test(o.text || '')) await db.update('alerts', { resolved: true }, { id: o.id });
+    for (const s of await db.select('sessions', { eq: { athlete_id: aid, type: 'CTEST', status: 'fatta' } })) if (!s.actual?.result && s.id !== v.session_id) await db.update('sessions', { actual: { ...(s.actual || {}), result: { superato: true } } }, { id: s.id });
+  }
+  let warning = null;
+  if (v.pace || v.lthr) try {
+    const cur = await iv.get(`/athlete/${ath.intervals_id}/sport-settings/Run`), body = {}; if (v.pace) body.threshold_pace = +(1000 / v.pace).toFixed(5); if (v.lthr) body.lthr = v.lthr;
+    await iv.put(`/athlete/${ath.intervals_id}/sport-settings/${cur?.id ?? 'Run'}`, body);
+  } catch (e) { warning = 'Passo salvato nell\'app, ma non aggiornato su Intervals: inseriscilo a mano in Settings, Run. (' + (e.message || e) + ')'; }
   return { ok: true, warning };
 }
 
@@ -1090,7 +1450,8 @@ function historyFrom(acts, W, today) {
   const last = acts.map(a => a.date).filter(d => d <= today).sort().pop();
   const min4 = acts.filter(a => a.date > addDays(today, -28) && a.date <= today).reduce((x, a) => x + (a.minutes || 0), 0);
   const wl = Object.values(W).filter(w => w.ctl != null).sort((a, b) => a.date.localeCompare(b.date)).pop();
-  return { hours4w: min4 / 60 / 4, ctl: wl ? wl.ctl : null, daysSinceLast: last ? daysBetween(last, today) : null };
+  const runs = acts.filter(a => isRunAct(a) && a.date > addDays(today, -28) && a.date <= today), km = runs.reduce((x, a) => x + (a.distance || 0), 0) / 1000;
+  return { runKm4w: runs.length ? (km || runs.reduce((x, a) => x + (a.minutes || 0), 0) / 6) / 4 : null, hours4w: min4 / 60 / 4, ctl: wl ? wl.ctl : null, daysSinceLast: last ? daysBetween(last, today) : null };
 }
 
 /* Database in memoria con la stessa interfaccia di quello Supabase, e un finto Intervals.icu.
@@ -1098,7 +1459,7 @@ function historyFrom(acts, W, today) {
 
 let seq = 1;
 const uid = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
-const KEYS = { profiles: ['id'], athletes: ['id'], plans: ['id'], sessions: ['id'], wellness: ['athlete_id', 'date'], activities: ['athlete_id', 'id'], checkins: ['athlete_id', 'date'], decisions: ['athlete_id', 'date'], alerts: ['id'], comments: ['id'], ftp_history: ['id'], pp_history: ['id'] };
+const KEYS = { profiles: ['id'], athletes: ['id'], plans: ['id'], sessions: ['id'], wellness: ['athlete_id', 'date'], activities: ['athlete_id', 'id'], checkins: ['athlete_id', 'date'], decisions: ['athlete_id', 'date'], alerts: ['id'], comments: ['id'], ftp_history: ['id'], pp_history: ['id'], run_history: ['id'] };
 const AUTO_UUID = new Set(['plans', 'sessions']);
 const match = (r, f = {}) => {
   for (const [k, v] of Object.entries(f.eq || {})) if (r[k] !== v) return false;
@@ -1155,9 +1516,17 @@ function fakeIntervals() {
       S.wellness[date] = { id: date, hrv: Math.round(u(T[0], T[1])), restingHR: Math.round(u(T[6], T[7])), sleepSecs: Math.round(u(T[4], T[5]) * 3600), sleepScore: Math.round(u(T[2], T[3])), respiration: +u(T[8], T[9]).toFixed(1), ctl: +S.ctl.toFixed(1), atl: +S.atl.toFixed(1) };
     },
     /* l'atleta fa le sedute previste del giorno (con un po' di variabilità) */
-    train(date, sessions, ftp, r = Math.random, week = 0) {
+    train(date, sessions, ftp, r = Math.random, week = 0, pace = 285) {
       sessions.filter(s => s.date === date && s.status === 'prevista').forEach((s, i) => {
         if (s.type === 'RIP') return;
+        if (RUN.has(s.type)) {
+          /* corsa: velocità in metri al secondo, FC e intervalli come li dà Intervals */
+          const V = 1000 / pace, its = isRace(s.type) ? [{ d: (s.min || 60) * 60, lo: 95, hi: 97 }] : flat(workout(s)); let t = 0, m = 0, hb = 0;
+          const iv = its.map(x => { const main = x.lo > 78 && x.txt !== 'rec', k = (x.lo + x.hi) / 200 * (main ? (r() < .1 ? .92 : 1 + (r() - .5) * .025) : 1), o = { type: main ? 'WORK' : 'RECOVERY', start_index: t, moving_time: x.d, average_speed: +(V * k).toFixed(3), average_heartrate: Math.round(170 * (.45 + .53 * k)) }; t += x.d; m += V * k * x.d; hb += o.average_heartrate * x.d; return o; });
+          const avh = Math.round(hb / t) - Math.round(week * .4), easy = s.type === 'CF' || s.type === 'CL';
+          S.activities.push({ id: 'a' + (seq++), start_date_local: `${date}T${String(8 + i * 9).padStart(2, '0')}:00:00`, type: 'Run', name: s.type, moving_time: t, distance: Math.round(m), icu_training_load: Math.round(t / 3600 * (m / t / V) ** 2 * 100), average_heartrate: avh, decoupling: easy && t >= 3600 ? +Math.max(2.5, 7 - .35 * week + (r() - .5) * 1.6).toFixed(1) : null, trainer: false, icu_intervals: iv });
+          return;
+        }
         const bike = BIKE.has(s.type), its = bike ? flat(workout(s, ftp)) : [];
         const min = bike ? Math.round(its.reduce((a, x) => a + x.d, 0) / 60 * (s.type === 'LUNGO' && r() < .3 ? 1.3 : 1)) : (s.min || 60);
         const tss = bike ? Math.round(its.reduce((a, x) => a + x.d / 3600 * ((x.lo + x.hi) / 200) ** 2 * 100, 0)) : Math.round(min / 60 * 45);
@@ -1166,7 +1535,7 @@ function fakeIntervals() {
         S.activities.push({ id: 'a' + (seq++), start_date_local: `${date}T${String(8 + i * 9).padStart(2, '0')}:00:00`, type: bike ? (s.env === 'strada' ? 'Ride' : 'VirtualRide') : s.type === 'PESI' ? 'WeightTraining' : 'Workout', name: s.type, moving_time: min * 60, icu_training_load: tss, icu_average_watts: bike ? Math.round(ftp * .7) : null, average_heartrate: bike ? 135 : 120, icu_efficiency_factor: z2 ? +(1.55 * (1 + .004 * week) * (1 + (r() - .5) * .02)).toFixed(3) : null, decoupling: z2 && min >= 60 ? +Math.max(2.5, 7.5 - .35 * week + (r() - .5) * 1.6).toFixed(1) : null, trainer: s.env !== 'strada', icu_intervals });
       });
     },
-    extra(date, type, min, load) { S.activities.push({ id: 'a' + (seq++), start_date_local: `${date}T19:00:00`, type, name: type, moving_time: min * 60, icu_training_load: load, trainer: false }); }
+    extra(date, type, min, load, km = null) { S.activities.push({ id: 'a' + (seq++), start_date_local: `${date}T19:00:00`, type, name: type, moving_time: min * 60, distance: km ? Math.round(km * 1000) : null, average_heartrate: km ? 142 : null, icu_training_load: load, trainer: false }); }
   };
 }
 
@@ -1189,7 +1558,7 @@ function supaDb(c) {
   };
 }
 
-/* CLUB 11 PIANO · modalità demo: database in memoria, finto Intervals.icu, tre atleti simulati */
+/* CLUB 11 PIANO · modalità demo: database in memoria, finto Intervals.icu, coach e quattro atleti simulati */
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 async function makeDemo() {
   const db = memDb(), R = rng(11), ivs = {};
@@ -1197,16 +1566,19 @@ async function makeDemo() {
   const people = [
     { id: 'C', name: 'Coach', email: 'coach@club11.it', coach: true, q: { goal: 'ftp', hours: 6, days: [1, 3, 5, 6], long: 6, others: [{ sport: 'kick', name: 'Kick boxing', days: [1], times: 0, level: 'intenso' }, { sport: 'pesi', name: 'Pesi', days: [], times: 1, level: 'medio' }], double: [1], age: 41, kg: 76, exp: '2-5' }, ftp: 262, lthr: 165, skip: .05, nights: [.6, .88] },
     { id: 'A1', name: 'Marco R.', email: 'marco@example.com', q: { goal: 'gara', raceType: 'granfondo', event: '2027-05-09', raceH: 5, raceElev: 2000, hours: 7, days: [1, 3, 5, 6], long: 6, hard: [], pesi: false, age: 35, kg: 72, exp: '2-5' }, ftp: 285, lthr: 170, skip: .08, nights: [.55, .85], pp: { kg: 72, p5s: 1050, p1m: 520, p5m: 330, p20: 300, p60: 268, p20f: 262 } },
-    { id: 'A2', name: 'Giulia B.', email: 'giulia@example.com', q: { goal: 'base', hours: 5, days: [0, 2, 4, 6], long: 6, others: [{ sport: 'yoga', name: 'Pilates', days: [3], times: 0, level: 'leggero' }, { sport: 'pesi', name: '', days: [], times: 2, level: 'medio' }], age: 44, kg: 58, exp: '1-2' }, ftp: 190, lthr: 160, skip: .3, nights: [.35, .7], autonomy: 'approve' }
+    { id: 'A2', name: 'Giulia B.', email: 'giulia@example.com', q: { goal: 'base', hours: 5, days: [0, 2, 4, 6], long: 6, others: [{ sport: 'yoga', name: 'Pilates', days: [3], times: 0, level: 'leggero' }, { sport: 'pesi', name: '', days: [], times: 2, level: 'medio' }], age: 44, kg: 58, exp: '1-2' }, ftp: 190, lthr: 160, skip: .3, nights: [.35, .7], autonomy: 'approve' },
+    { id: 'A3', name: 'Luca T.', email: 'luca@example.com', q: { sport: 'corsa', goal: 'gara', raceType: '10k', event: '2027-04-18', hours: 4.5, days: [], runDays: [1, 3, 4, 6], runLong: 6, runKm: 28, runExp: '2-5', times: { '5k': '22:10', mezza: '1:45:30' }, others: [], age: 38, kg: 70 }, run: { pace: 282, lthr: 168, times: { '5k': 1330, mezza: 6330 }, timesDate: '2027-01-20' }, preRun: 7, skip: .06, nights: [.6, .88] },
+    { id: 'A4', name: 'Sara M.', email: 'sara@example.com', q: { sport: 'entrambe', main: 'pari', goal: 'gara', raceType: 'mezza', event: '2027-05-09', hours: 8, days: [1, 3, 5], long: 5, runDays: [0, 2, 6], runLong: 6, runKm: 20, runExp: '2-5', exp: '2-5', others: [], age: 34, kg: 60 }, ftp: 205, lthr: 164, run: { pace: 300, lthr: 172 }, preRun: 6.5, skip: .08, nights: [.55, .85] }
   ];
   for (const p of people) {
     await db.insert('profiles', [{ id: p.id, name: p.name, email: p.email, is_coach: !!p.coach, invite_code: p.coach ? 'CLUB11' : null, coach_id: 'C' }]);
-    await db.insert('athletes', [{ id: p.id, intervals_id: 'i' + (100 + people.indexOf(p)), connected: true, ftp: p.ftp, lthr: p.lthr, weight: p.q.kg, proto: 'c20', autonomy: p.autonomy || 'notify', questionnaire: p.q, pp: p.pp || null, consent_health: '2027-01-20T10:00:00Z', consent_coach: '2027-01-20T10:00:00Z' }]);
-    await db.insert('ftp_history', [{ athlete_id: p.id, date: start, ftp: p.ftp, lthr: p.lthr, source: 'questionario' }]);
+    await db.insert('athletes', [{ id: p.id, intervals_id: 'i' + (100 + people.indexOf(p)), connected: true, ftp: p.ftp || null, lthr: p.lthr || null, run: p.run || null, weight: p.q.kg, proto: 'c20', autonomy: p.autonomy || 'notify', questionnaire: p.q, pp: p.pp || null, consent_health: '2027-01-20T10:00:00Z', consent_coach: '2027-01-20T10:00:00Z' }]);
+    if (p.ftp) await db.insert('ftp_history', [{ athlete_id: p.id, date: start, ftp: p.ftp, lthr: p.lthr, source: 'questionario' }]);
+    if (p.run) await db.insert('run_history', [{ athlete_id: p.id, date: start, pace: p.run.pace, lthr: p.run.lthr, source: 'questionario' }]);
     const iv = ivs[p.id] = fakeIntervals();
-    for (let i = 40; i > 0; i--) { const d = addDays(start, -i); iv.night(d, R() < .7 ? 'buona' : 'media', R); if (R() < .5) iv.extra(d, 'VirtualRide', 60 + Math.round(R() * 30), 50 + Math.round(R() * 30)); }
-    const ch = chooseTemplate(p.q, { ftp: p.ftp, pp: p.pp }, null, start);
-    const plan = generatePlan({ ...p.q, start, ftp: p.ftp, proto: 'c20' }, ch);
+    for (let i = 40; i > 0; i--) { const d = addDays(start, -i); iv.night(d, R() < .7 ? 'buona' : 'media', R); if (p.preRun && i % 2) iv.extra(d, 'Run', Math.round(p.preRun * p.run.pace * 1.22 / 60), Math.round(p.preRun * 6), p.preRun); else if (p.ftp && R() < .5) iv.extra(d, 'VirtualRide', 60 + Math.round(R() * 30), 50 + Math.round(R() * 30)); }
+    const multi = p.q.sport && p.q.sport !== 'bici', ch = multi ? chooseMulti(p.q, { ftp: p.ftp, run: p.run }, null, start) : chooseTemplate(p.q, { ftp: p.ftp, pp: p.pp }, null, start);
+    const plan = (multi ? generateMulti : generatePlan)({ ...p.q, start, ftp: p.ftp, run: p.run, proto: 'c20' }, ch);
     const [pl] = await db.insert('plans', [{ athlete_id: p.id, template: plan.template, focus: plan.focus, cycle: plan.cycle, start_date: plan.start, end_date: plan.end, params: { q: p.q, choice: ch }, weeks: plan.weeks, reasons: ch.reasons, status: 'attivo', created_by: 'C' }]);
     await db.insert('sessions', plan.sessions.map(s => ({ plan_id: pl.id, athlete_id: p.id, date: s.date, slot: s.slot, type: s.type, week: s.week, step: s.step, rec: !!s.rec, min: s.min, tss: s.tss, env: s.env, proto: s.proto, flags: s.flags, variant: 'normale', status: 'prevista' })));
   }
@@ -1222,7 +1594,7 @@ async function makeDemo() {
       if (opts.rest && p.id === opts.who) continue;
       if (R() < p.skip) continue;
       const ses = await db.select('sessions', { eq: { athlete_id: p.id, date: d } });
-      ivs[p.id].train(d, ses, p.ftp, R, daysBetween(start, d) / 7);
+      ivs[p.id].train(d, ses, p.ftp, R, daysBetween(start, d) / 7, p.run?.pace);
     }
   }
   for (let d = start; d < T0; d = addDays(d, 1)) { await day(d); await train(d); }
@@ -1237,11 +1609,12 @@ async function makeDemo() {
         case 'connect': await db.update('athletes', { connected: true, intervals_id: b.intervals_id }, { id: aid }); return { ok: true, name: 'Demo' };
         case 'disconnect': await db.update('athletes', { connected: false }, { id: aid }); return { ok: true };
         case 'ftp': return setFtp(db, iv, aid, b, demo.as);
+        case 'run': return setRun(db, iv, aid, b, demo.as);
         case 'endplan': return endPlan(db, iv, aid, !!b.delete);
         case 'resolve': return resolveDecision(db, iv, aid, b.date, b.approve, demo.as);
         case 'push': { const [a] = await db.select('athletes', { eq: { id: aid } }); const ses = await db.select('sessions', { eq: { athlete_id: aid } }); return pushToday(db, iv, a, ses, demo.today); }
         case 'curve': { const [a] = await db.select('athletes', { eq: { id: aid } }); return powerCurve(iv, `i${a.ftp}`, demo.today); }
-        case 'history': { const acts = await db.select('activities', { eq: { athlete_id: aid } }); const W = {}; (await db.select('wellness', { eq: { athlete_id: aid } })).forEach(w => W[w.date] = w); return historyFrom(acts, W, demo.today); }
+        case 'history': { const acts = await db.select('activities', { eq: { athlete_id: aid } }); const W = {}; (await db.select('wellness', { eq: { athlete_id: aid } })).forEach(w => W[w.date] = w); return historyFrom(dedupActivities(acts), W, demo.today); }
         case 'delete_me': throw new Error('Non disponibile nella demo');
       }
     },
@@ -1278,7 +1651,7 @@ const SEMC = { G: 'var(--g)', Y: 'var(--y)', R: 'var(--r)' };
 const SEMT = { G: 'Allenamento come da piano', Y: 'Stessa seduta, un gradino sotto', R: 'Oggi recupero, la seduta si sposta' };
 const STN = { prevista: 'Prevista', fatta: 'Fatta', saltata: 'Saltata', annullata: 'Annullata' };
 const AUTON = { auto: 'Adatta da sola', notify: 'Adatta e avvisami', approve: 'Proponi e aspetta il mio ok' };
-const GOALN = { ftp: 'Alzare la FTP', base: 'Base aerobica', gara: 'Preparare una gara', forma: 'Tenermi in forma' };
+const GOALN = { ftp: 'Alzare la soglia (FTP o passo)', base: 'Base aerobica', gara: 'Preparare una gara', forma: 'Tenermi in forma' };
 
 let db, fn, me, prof, demo = null;
 const ui = { tab: null, aid: null, sub: 'oggi', wk: null, edit: null, q: {}, ill: false, plan: null, choice: null, msg: null, err: null };
@@ -1332,16 +1705,22 @@ function loginView(step = 1, email = '') {
 /* ============================================================ dati */
 async function loadAthlete(aid) {
   const from = addDays(today, -42);
-  const [[ath], [p], plans, W, acts, ck, decs, ftpH, alerts, ppH] = await Promise.all([
+  const [[ath], [p], plans, W, acts, ck, decs, ftpH, alerts, ppH, runH] = await Promise.all([
     db.select('athletes', { eq: { id: aid } }), db.select('profiles', { eq: { id: aid } }), db.select('plans', { eq: { athlete_id: aid } }),
-    db.select('wellness', { eq: { athlete_id: aid }, gte: { date: from } }), db.select('activities', { eq: { athlete_id: aid }, gte: { date: from } }),
+    db.select('wellness', { eq: { athlete_id: aid }, gte: { date: from } }), db.select('activities', { eq: { athlete_id: aid }, gte: { date: addDays(today, -180) } }),
     db.select('checkins', { eq: { athlete_id: aid }, gte: { date: addDays(today, -14) } }), db.select('decisions', { eq: { athlete_id: aid }, gte: { date: addDays(today, -21) } }),
-    db.select('ftp_history', { eq: { athlete_id: aid } }), db.select('alerts', { eq: { athlete_id: aid, resolved: false } }), db.select('pp_history', { eq: { athlete_id: aid } })]);
+    db.select('ftp_history', { eq: { athlete_id: aid } }), db.select('alerts', { eq: { athlete_id: aid, resolved: false } }), db.select('pp_history', { eq: { athlete_id: aid } }), db.select('run_history', { eq: { athlete_id: aid } }).catch(() => null)]);
   const plan = plans.find(x => x.status === 'attivo') || null, draft = plans.find(x => x.status === 'bozza') || null;
   const ses = plan ? await db.select('sessions', { eq: { plan_id: plan.id } }) : [];
   const Wm = {}; W.forEach(w => Wm[w.date] = w);
-  return { ath: ath || {}, p: p || {}, plan, draft, plans, ses, W: Wm, acts: dedupActivities(acts), ck: Object.fromEntries(ck.map(c => [c.date, c])), decs: Object.fromEntries(decs.map(d => [d.date, d])), ftpH: ftpH.sort((a, b) => a.date.localeCompare(b.date)), alerts, ppDate: ppH.map(x => x.date).sort().pop() || null };
+  return { ath: ath || {}, p: p || {}, plan, draft, plans, ses, W: Wm, acts: dedupActivities(acts), ck: Object.fromEntries(ck.map(c => [c.date, c])), decs: Object.fromEntries(decs.map(d => [d.date, d])), ftpH: ftpH.sort((a, b) => a.date.localeCompare(b.date)), alerts, ppDate: ppH.map(x => x.date).sort().pop() || null, noRunDb: runH == null, runH: (runH || []).sort((a, b) => a.date.localeCompare(b.date)) };
 }
+/* quali sport ha l'atleta: dal piano attivo, altrimenti dal questionario */
+const planSports = pl => pl?.params?.choice?.sports || (pl ? { bici: 1, corsa: 0 } : null);
+const sportsOf = d => { const p = planSports(d.plan), q = d.ath.questionnaire?.sport; return p ? { bici: p.bici > 0, corsa: p.corsa > 0 } : { bici: q !== 'corsa', corsa: q === 'corsa' || q === 'entrambe' }; };
+const pace = x => x ? fmPace(x) + ' /km' : '–';
+const thrTxt = (a, sp) => [sp.bici ? `FTP ${a.ftp || '–'}` : '', sp.corsa ? `soglia corsa ${pace(a.run?.pace)}` : ''].filter(Boolean).join(' · ');
+const DBUPD = 'Manca l\'aggiornamento del database per la corsa: esegui il file aggiornamento_2.0.sql nel SQL Editor di Supabase.';
 const sortS = l => l.sort((a, b) => a.date.localeCompare(b.date) || 'MPS'.indexOf(a.slot) - 'MPS'.indexOf(b.slot));
 
 /* ============================================================ rendering */
@@ -1372,7 +1751,7 @@ function showUpdate() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 const verLine = () => `<p class="small muted" style="text-align:center;margin:18px 0 4px">CLUB 11 Piano · beta ${APP_VERSION} del ${APP_DATE}</p>`;
 const inviteLink = () => `${location.origin}${location.pathname}?invito=${encodeURIComponent(prof.invite_code || '')}`;
-const inviteText = () => `Ciao! Ti invito su CLUB 11 Piano, l'app per il tuo piano di allenamento in bici.
+const inviteText = () => `Ciao! Ti invito su CLUB 11 Piano, l'app per il tuo piano di allenamento.
 
 1. Crea un account gratuito su https://intervals.icu e collega in Settings il tuo orologio o ciclocomputer (e Zwift o MyWhoosh se li usi).
 
@@ -1402,7 +1781,6 @@ async function render() {
     else h += await vAthleteHome(me);
   } catch (e) { console.error(e); h += `<div class="card"><p class="err">Errore nel caricamento: ${esc(e.message)}</p></div>`; }
   $('app').innerHTML = h;
-  drawCharts();
   loadCurve();
 }
 
@@ -1430,29 +1808,60 @@ function connectCard(a) {
 }
 
 /* ---------------- questionario */
+const EXPO = [['meno di 1 anno', 'Meno di 1 anno'], ['1-2', '1-2 anni'], ['2-5', '2-5 anni'], ['più di 5', 'Più di 5 anni']];
+function raceOpts(sport, v) {
+  const B = [['granfondo', 'Granfondo / gara lunga'], ['salita', 'Cronoscalata / salita'], ['crono', 'Cronometro'], ['criterium', 'Criterium / gara breve']], C = [['5k', '5 km'], ['10k', '10 km'], ['mezza', 'Mezza maratona'], ['maratona', 'Maratona']];
+  const o = l => l.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
+  return sport === 'corsa' ? o(C) : sport === 'entrambe' ? `<optgroup label="Bici">${o(B)}</optgroup><optgroup label="Corsa">${o(C)}</optgroup>` : o(B);
+}
+/* mostra solo i campi che servono per lo sport scelto */
+function syncQ() {
+  const sp = $('q_sport')?.value; if (!sp) return;
+  document.querySelectorAll('#qf [data-sp]').forEach(e => { e.hidden = !e.dataset.sp.split(' ').includes(sp); });
+  const r = $('q_raceType'), v = r.value; r.innerHTML = raceOpts(sp, v); $('q_raceB').hidden = isRunRace(r.value); $('q_race').hidden = $('q_goal').value !== 'gara';
+}
+/* controlli prima di salvare */
+function checkQ(q) {
+  if (q.goal === 'gara' && !q.event) return 'Manca la data della gara';
+  if (q.sport !== 'corsa' && !q.days.length) return 'Scegli almeno un giorno in bici';
+  if (q.sport !== 'bici' && !q.runDays.length) return 'Scegli almeno un giorno di corsa';
+  if (q.sport === 'entrambe') { const x = q.days.filter(d => q.runDays.includes(d) && !q.double.includes(d)); if (x.length) return `${x.map(d => GGF[d]).join(', ')}: bici e corsa insieme. Spunta anche "due allenamenti", oppure lascia un solo sport`; if (q.long === q.runLong) return 'Il lungo in bici e quello di corsa devono essere in giorni diversi'; }
+  if (q.sport !== 'bici') for (const k in q.times) if (q.times[k] && !parseTime(q.times[k])) return `Tempo non valido: ${q.times[k]}. Usa minuti:secondi o ore:minuti:secondi`;
+  return null;
+}
+const secTimes = q => Object.fromEntries(Object.entries(q.times || {}).map(([k, t]) => [k, parseTime(t)]).filter(x => x[1]));
+/* dal tempo più vicino all'ora di gara, il più adatto a stimare la soglia */
+const paceFromTimes = t => { const l = Object.entries(t).sort((a, b) => Math.abs(Math.log(a[1] / 3600)) - Math.abs(Math.log(b[1] / 3600)))[0]; return l ? thrFromRace(RDIST[l[0]], l[1]) : null; };
 function qForm(q, act, extra = '') {
   const ch = (n, arr) => `<div class="days7">${GG.map((g, i) => `<label>${g}<input type="checkbox" name="${n}" value="${i}" ${(arr || []).includes(i) ? 'checked' : ''}></label>`).join('')}</div>`;
   const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(v ?? '') === String(k) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   return `<div class="card f" id="qf">
+  <label><span class="lab">Che sport vuoi allenare</span>${sel('q_sport', [['bici', 'Bici'], ['corsa', 'Corsa'], ['entrambe', 'Bici e corsa']], q.sport || 'bici')}</label>
+  <label data-sp="entrambe" ${q.sport === 'entrambe' ? '' : 'hidden'}><span class="lab">Sport principale</span>${sel('q_main', [['bici', 'Bici, la corsa è di supporto'], ['corsa', 'Corsa, la bici è di supporto'], ['pari', 'Pari importanza']], q.main || 'bici')}</label>
   <label><span class="lab">Obiettivo</span>${sel('q_goal', Object.entries(GOALN), q.goal || 'ftp')}</label>
   <div id="q_race" ${q.goal === 'gara' ? '' : 'hidden'}>
-    <label><span class="lab">Tipo di gara</span>${sel('q_raceType', [['granfondo', 'Granfondo / gara lunga'], ['salita', 'Cronoscalata / salita'], ['crono', 'Cronometro'], ['criterium', 'Criterium / gara breve']], q.raceType)}</label>
+    <label><span class="lab">Tipo di gara</span><select id="q_raceType">${raceOpts(q.sport || 'bici', q.raceType)}</select></label>
     <label><span class="lab">Data della gara</span><input type="date" id="q_event" value="${q.event || ''}"></label>
-    <div class="row"><label style="flex:1"><span class="lab">Durata prevista (ore)</span><input type="number" id="q_raceH" step=".5" value="${q.raceH || ''}"></label><label style="flex:1"><span class="lab">Dislivello (m)</span><input type="number" id="q_raceElev" step="100" value="${q.raceElev || ''}"></label></div>
+    <div class="row" id="q_raceB" ${isRunRace(q.raceType) || q.sport === 'corsa' ? 'hidden' : ''}><label style="flex:1"><span class="lab">Durata prevista (ore)</span><input type="number" id="q_raceH" step=".5" value="${q.raceH || ''}"></label><label style="flex:1"><span class="lab">Dislivello (m)</span><input type="number" id="q_raceElev" step="100" value="${q.raceElev || ''}"></label></div>
   </div>
-  <label><span class="lab">Ore a settimana disponibili</span><input type="number" id="q_hours" step=".5" value="${q.hours || 6}"></label>
-  <label><span class="lab">Giorni in bici</span>${ch('q_days', q.days || [1, 3, 5, 6])}</label>
-  <label><span class="lab">Giorno dell'uscita lunga</span>${sel('q_long', GGF.map((g, i) => [i, g]), q.long ?? 6)}</label>
+  <label><span class="lab">Ore a settimana disponibili, in tutto</span><input type="number" id="q_hours" step=".5" value="${q.hours || 6}"></label>
+  <div data-sp="bici entrambe" ${q.sport === 'corsa' ? 'hidden' : ''}><label><span class="lab">Giorni in bici</span>${ch('q_days', q.days || [1, 3, 5, 6])}</label>
+  <label><span class="lab">Giorno dell'uscita lunga</span>${sel('q_long', GGF.map((g, i) => [i, g]), q.long ?? 6)}</label></div>
+  <div data-sp="corsa entrambe" ${q.sport === 'corsa' || q.sport === 'entrambe' ? '' : 'hidden'}><label><span class="lab">Giorni di corsa</span>${ch('q_runDays', q.runDays || [])}</label>
+  <label><span class="lab">Giorno del lungo di corsa</span>${sel('q_runLong', GGF.map((g, i) => [i, g]), q.runLong ?? 6)}</label>
+  <div class="row"><label style="flex:1"><span class="lab">Km di corsa a settimana, ora</span><input type="number" id="q_runKm" step="1" min="0" value="${q.runKm ?? ''}"></label><label style="flex:1"><span class="lab">Da quanto corri</span>${sel('q_runExp', EXPO, q.runExp || '1-2')}</label></div>
+  <label class="row"><input type="checkbox" id="q_runInj" ${q.runInj ? 'checked' : ''}> <span>Dolori o infortuni da corsa negli ultimi 12 mesi</span></label>
+  <label><span class="lab">Tempi recenti in gara o a tutta, facoltativi</span></label><div class="row">${Object.keys(RDIST).map(k => `<label style="flex:1 1 40%;margin:0"><span class="lab">${{ '5k': '5 km', '10k': '10 km', mezza: 'Mezza', maratona: 'Maratona' }[k]}</span><input type="text" id="q_t_${k}" placeholder="${{ '5k': '24:30', '10k': '51:00', mezza: '1:55:00', maratona: '4:10:00' }[k]}" value="${esc(q.times?.[k] || '')}"></label>`).join('')}</div></div>
   <label><span class="lab">Altri sport e allenamenti</span></label>
   <div id="q_oth">${othersOf(q).map(othRow).join('')}</div>
   <button type="button" class="add" data-oadd="1">+ aggiungi sport</button>
   <p class="small muted" style="margin:4px 0 0">Giorno fisso: spunta i giorni. Giorno variabile: nessun giorno spuntato e quante volte a settimana, il piano sceglie il giorno migliore. Gli sport intensi contano come giorni duri.</p>
   <label><span class="lab">Giorni in cui puoi fare due allenamenti</span>${ch('q_double', q.double || [])}</label>
   <div class="row"><label style="flex:1"><span class="lab">Età</span><input type="number" id="q_age" value="${q.age || ''}"></label><label style="flex:1"><span class="lab">Peso (kg)</span><input type="number" id="q_kg" step=".5" value="${q.kg || ''}"></label></div>
-  <label><span class="lab">Da quanto vai in bici con costanza</span>${sel('q_exp', [['meno di 1 anno', 'Meno di 1 anno'], ['1-2', '1-2 anni'], ['2-5', '2-5 anni'], ['più di 5', 'Più di 5 anni']], q.exp || '1-2')}</label>
+  <label data-sp="bici entrambe" ${q.sport === 'corsa' ? 'hidden' : ''}><span class="lab">Da quanto vai in bici con costanza</span>${sel('q_exp', EXPO, q.exp || '1-2')}</label>
   <label><span class="lab">Ore medie a settimana nell'ultimo mese</span><input type="number" id="q_recentHours" step=".5" value="${q.recentHours || ''}"></label>
   <label><span class="lab">Settimane di stop recenti</span><input type="number" id="q_stopWeeks" value="${q.stopWeeks || 0}"></label>
-  <label><span class="lab">Strumenti</span>${sel('q_power', [['misuratore', 'Misuratore di potenza'], ['rullo', 'Solo rullo smart'], ['nessuno', 'Niente potenza']], q.power || 'misuratore')}</label>
+  <label data-sp="bici entrambe" ${q.sport === 'corsa' ? 'hidden' : ''}><span class="lab">Strumenti in bici</span>${sel('q_power', [['misuratore', 'Misuratore di potenza'], ['rullo', 'Solo rullo smart'], ['nessuno', 'Niente potenza']], q.power || 'misuratore')}</label>
   <label class="row"><input type="checkbox" id="q_hrm" ${q.hrm !== false ? 'checked' : ''}> <span>Ho la fascia cardio</span></label>
   <label><span class="lab">Punti deboli percepiti, infortuni, note</span><textarea id="q_note">${esc(q.note || '')}</textarea></label>
   ${extra}
@@ -1467,7 +1876,7 @@ function othRow(e = { sport: 'kick', name: '', days: [], times: 0, level: 'inten
 }
 function readQ() {
   const v = id => $(id)?.value, n = id => v(id) === '' || v(id) == null ? null : +v(id), cb = nm => [...document.querySelectorAll(`input[name=${nm}]:checked`)].map(x => +x.value);
-  return { goal: v('q_goal'), raceType: v('q_raceType'), event: v('q_goal') === 'gara' ? v('q_event') || null : null, raceH: n('q_raceH'), raceElev: n('q_raceElev'), hours: n('q_hours') || 6, days: cb('q_days'), long: +v('q_long'), others: [...document.querySelectorAll('#q_oth .orow')].map(r => ({ sport: r.querySelector('.o_sport').value, name: r.querySelector('.o_name').value.trim(), days: [...r.querySelectorAll('.o_day:checked')].map(x => +x.value), times: +r.querySelector('.o_times').value, level: r.querySelector('.o_lvl').value })).filter(e => e.days.length || e.times), double: cb('q_double'), age: n('q_age'), kg: n('q_kg'), exp: v('q_exp'), recentHours: n('q_recentHours'), stopWeeks: n('q_stopWeeks') || 0, power: v('q_power'), hrm: $('q_hrm').checked, note: v('q_note') };
+  return { sport: v('q_sport') || 'bici', main: v('q_main'), runDays: cb('q_runDays'), runLong: +v('q_runLong'), runKm: n('q_runKm'), runExp: v('q_runExp'), runInj: !!$('q_runInj')?.checked, times: Object.fromEntries(Object.keys(RDIST).map(k => [k, (v('q_t_' + k) || '').trim()]).filter(x => x[1])), goal: v('q_goal'), raceType: v('q_raceType'), event: v('q_goal') === 'gara' ? v('q_event') || null : null, raceH: n('q_raceH'), raceElev: n('q_raceElev'), hours: n('q_hours') || 6, days: cb('q_days'), long: +v('q_long'), others: [...document.querySelectorAll('#q_oth .orow')].map(r => ({ sport: r.querySelector('.o_sport').value, name: r.querySelector('.o_name').value.trim(), days: [...r.querySelectorAll('.o_day:checked')].map(x => +x.value), times: +r.querySelector('.o_times').value, level: r.querySelector('.o_lvl').value })).filter(e => e.days.length || e.times), double: cb('q_double'), age: n('q_age'), kg: n('q_kg'), exp: v('q_exp'), recentHours: n('q_recentHours'), stopWeeks: n('q_stopWeeks') || 0, power: v('q_power'), hrm: $('q_hrm').checked, note: v('q_note') };
 }
 
 /* ---------------- home atleta: Oggi / Piano / Progressi */
@@ -1491,7 +1900,7 @@ function semCard(dec, d, compact) {
   const c = dec.components || {}, comp = c.comp || {}, info = c.info || {}, col = SEMC[dec.sem] || 'var(--mu)';
   const rows = Object.keys(RW).filter(k => comp[k] != null).map(k => { const v = Math.round(comp[k]); const ex = k === 'forma' && info.tsb != null ? ` · TSB ${info.tsb >= 0 ? '+' : ''}${info.tsb}` : k === 'hrv7' && info.hrv7 ? ` · media ${info.hrv7} ms` : k === 'sleep3' && info.sleep3 ? ` · media ${info.sleep3}` : ''; return `<div class="rbr"><span>${RL[k]}<em>${Math.round(RW[k] * 100)}%${ex}</em></span><i><b style="width:${v}%;background:${v >= 75 ? 'var(--g)' : v >= 55 ? 'var(--y)' : 'var(--r)'}"></b></i><strong>${v}</strong></div>`; }).join('');
   return `<div class="card"><div class="sem"><div class="dot" style="border-color:${col}"><div><b>${dec.score ?? '–'}</b><small>prontezza</small></div></div>
-  <div><h2 style="color:${col}">${SEMN[dec.sem] || '–'}</h2><div>${SEMT[dec.sem] || ''}</div>${dec.status === 'in_attesa' ? '<p class="tag hl" style="margin-top:8px">In attesa del coach</p>' : ''}</div>
+  <div><h2 style="color:${col}">${SEMN[dec.sem] || '–'}</h2><div>${dec.sem === 'R' && sportsOf(d).corsa ? 'Oggi recupero: la corsa dura si salta' + (sportsOf(d).bici ? ', quella in bici si sposta' : '') : SEMT[dec.sem] || ''}</div>${dec.status === 'in_attesa' ? '<p class="tag hl" style="margin-top:8px">In attesa del coach</p>' : ''}</div>
   ${dec.status === 'in_attesa' ? '<p class="small muted" style="grid-column:1/-1;margin:0">Proposta dell\'app, in attesa del coach. Finché non risponde vale il piano originale.</p>' : ''}${(dec.messages || []).length ? `<div style="grid-column:1/-1">${dec.messages.map(m => `<div class="msg">${esc(m)}</div>`).join('')}</div>` : ''}
   ${dec.week_msg ? `<div class="msg" style="grid-column:1/-1">${esc(dec.week_msg)}</div>` : ''}
   ${compact ? '' : `<div class="rb">${rows}</div>`}</div></div>`;
@@ -1510,32 +1919,35 @@ function checkinCard(d, ro) {
   ${ro ? '' : `<div class="row" style="margin-top:12px"><button class="btn" data-act="checkin" ${started ? 'disabled' : ''}>${c ? 'Aggiorna risposte' : 'Invia'}</button>${c ? '<span class="small muted">Inviate ✓</span>' : ''}</div>`}</div>`;
 }
 function profSvg(s, ftp, h = 70) {
-  if (!BIKE.has(s.type) || s.type === 'GARA') return '';
+  if (!isTrain(s.type) || isRace(s.type)) return '';
+  const run = RUN.has(s.type);
   const g = flat(workout(s, ftp || 250)); if (!g.length) return '';
+  const hh = p => run ? Math.min(100, Math.max(12, (p - 55) / 65 * 100)) : p / 160 * 100;
   const tot = g.reduce((a, x) => a + x.d, 0); let x = 0;
-  const zc = p => p < 56 ? '#4a545c' : p < 76 ? '#43c7e0' : p < 91 ? '#3ddc84' : p < 106 ? '#f0d43c' : p < 121 ? '#f0a23c' : '#ff5a4d';
-  const r = g.map(it => { const p = (it.lo + it.hi) / 2, o = `<rect x="${x}" y="${(160 - p) / 160 * 100}" width="${it.d}" height="${p / 160 * 100}" fill="${zc(p)}"/>`; x += it.d; return o; }).join('');
-  return `<svg viewBox="0 0 ${tot} 100" preserveAspectRatio="none" width="100%" height="${h}" role="img" aria-label="Profilo della seduta" style="display:block;border-radius:6px;background:#0a0d10;border:1px solid var(--bd)">${r}<line x1="0" x2="${tot}" y1="${60 / 160 * 100}" y2="${60 / 160 * 100}" stroke="#eef2f4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" opacity=".5"/></svg>`;
+  const zc = p => run ? (p < 78 ? '#43c7e0' : p < 88 ? '#3ddc84' : p < 96 ? '#f0d43c' : p < 103 ? '#f0a23c' : '#ff5a4d') : p < 56 ? '#4a545c' : p < 76 ? '#43c7e0' : p < 91 ? '#3ddc84' : p < 106 ? '#f0d43c' : p < 121 ? '#f0a23c' : '#ff5a4d';
+  const r = g.map(it => { const p = (it.lo + it.hi) / 2, o = `<rect x="${x}" y="${100 - hh(p)}" width="${it.d}" height="${hh(p)}" fill="${zc(p)}"/>`; x += it.d; return o; }).join('');
+  return `<svg viewBox="0 0 ${tot} 100" preserveAspectRatio="none" width="100%" height="${h}" role="img" aria-label="Profilo della seduta" style="display:block;border-radius:6px;background:#0a0d10;border:1px solid var(--bd)">${r}<line x1="0" x2="${tot}" y1="${100 - hh(100)}" y2="${100 - hh(100)}" stroke="#eef2f4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" opacity=".5"/></svg>`;
 }
+const kmTxt = a => a.km ? ` · ${(+a.km).toFixed(1).replace('.', ',')} km${a.min ? ` a ${fmPace(a.min * 60 / a.km)}` : ''}` : '';
 function sessionCard(s, d, coachView) {
   const a = s.actual || {}, ftp = d.ath.ftp;
   const head = `<div class="when">${{ M: 'Mattina', P: 'Pomeriggio', S: 'Sera' }[s.slot]}${s.moved_from ? ` · spostata dal ${ddmm(s.moved_from)}` : ''}</div>`;
   let st = '';
-  if (s.status === 'fatta') st = `<span class="tag" style="border-color:var(--g);color:var(--g)">Fatta ✓</span> <span class="small muted">${a.min ? fmMin(a.min) : ''}${a.load ? ` · carico ${Math.round(a.load)}` : ''}${a.rpe ? ` · fatica ${a.rpe}/10` : ''}${a.kind && a.kind !== 'ok' ? ` · ${{ short: 'più corta', long: 'più lunga', hard: 'più intensa' }[a.kind]} del previsto` : ''}</span>`;
+  if (s.status === 'fatta') st = `<span class="tag" style="border-color:var(--g);color:var(--g)">Fatta ✓</span> <span class="small muted">${a.min ? fmMin(a.min) : ''}${kmTxt(a)}${a.load ? ` · carico ${Math.round(a.load)}` : ''}${a.rpe ? ` · fatica ${a.rpe}/10` : ''}${a.kind && a.kind !== 'ok' ? ` · ${{ short: 'più corta', long: 'più lunga', hard: 'più intensa' }[a.kind]} del previsto` : ''}</span>`;
   if (s.status === 'fatta' && a.exec) st += execHtml(a.exec);
-  if (s.status === 'fatta' && a.auto && !a.result && coachView) st += `<div class="msg">Valori letti dall'attività: ${Object.entries(a.auto).filter(([, v]) => v).map(([k, v]) => `${{ p20: "20'", hr20: 'FC 20\'', p1: "1'", p12: "12'", hr12: 'FC 12\'', p5s: '5"', p1m: "1'", p5m: "5'" }[k]} ${v}`).join(' · ')}. Vai su Test per approvare.</div>`;
+  if (s.status === 'fatta' && a.auto && !a.result && coachView) st += `<div class="msg">Valori letti dall'attività: ${Object.entries(a.auto).filter(([, v]) => v).map(([k, v]) => `${{ p20: "20'", hr20: 'FC 20\'', p1: "1'", p12: "12'", hr12: 'FC 12\'', p5s: '5"', p1m: "1'", p5m: "5'", rpace: 'passo', rhr: 'FC media' }[k]} ${k === 'rpace' ? pace(v) : v}`).join(' · ')}. Vai su Test per approvare.</div>`;
   else if (s.status !== 'prevista') st = `<span class="tag hl">${STN[s.status]}</span>${s.note ? ` <span class="small muted">${esc(s.note)}</span>` : ''}`;
-  const push = s.pushed_date === today && s.status === 'prevista' ? `<p class="small" style="color:var(--cy);margin:6px 0 0">Inviata a Intervals.icu → Zwift e MyWhoosh</p>` : '';
+  const push = s.pushed_date === today && s.status === 'prevista' ? `<p class="small" style="color:var(--cy);margin:6px 0 0">Inviata a Intervals.icu${RUN.has(s.type) ? '' : ' → Zwift e MyWhoosh'}</p>` : '';
   const rpe = !coachView && s.status === 'fatta' && a.needRpe && !a.rpe ? `<div class="done"><div class="lab">Fatica percepita (1-10)</div><div class="row" style="gap:6px;margin-top:6px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => `<button class="chip" data-rpe="${s.id}:${v}" style="min-width:38px;padding:6px 8px">${v}</button>`).join('')}</div></div>` : '';
-  const manual = !coachView && s.status === 'prevista' && s.date <= today ? `<div class="row" style="margin-top:10px">${!BIKE.has(s.type) ? `<button class="btn sec" data-manual="${s.id}">Fatta</button>` : ''}<button class="btn sec" data-skip="${s.id}">Saltata</button></div>` : '';
+  const manual = !coachView && s.status === 'prevista' && s.date <= today ? `<div class="row" style="margin-top:10px">${!isTrain(s.type) ? `<button class="btn sec" data-manual="${s.id}">Fatta</button>` : ''}<button class="btn sec" data-skip="${s.id}">Saltata</button></div>` : '';
   const manualForm = ui.edit === 'm:' + s.id ? `<div class="done"><label class="lab">Durata (min)</label><input type="number" id="mmin" value="${s.min || 60}" style="width:100px"><div class="lab" style="margin-top:8px">Fatica (1-10)</div><div class="row" style="gap:6px;margin-top:6px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => `<button class="chip" data-mdone="${s.id}:${v}" style="min-width:38px;padding:6px 8px">${v}</button>`).join('')}</div></div>` : '';
   return `<div class="sb">${head}<h3 style="font-size:28px">${nameOf(s)}${s.variant === 'ridotta' ? ' <span class="tag hl">ridotta</span>' : ''}</h3>
-  <p class="what" style="margin:6px 0 10px">${esc(describe(s, ftp, d.ath.lthr))}</p>${profSvg(s, ftp)}${s.coach_note ? `<div class="msg">Coach: ${esc(s.coach_note)}</div>` : ''}${st ? `<div style="margin-top:8px">${st}</div>` : ''}${push}${rpe}${manual}${manualForm}</div>`;
+  <p class="what" style="margin:6px 0 10px">${esc(describe(s, ftp, d.ath.lthr, d.ath.run))}</p>${profSvg(s, ftp)}${s.coach_note ? `<div class="msg">Coach: ${esc(s.coach_note)}</div>` : ''}${st ? `<div style="margin-top:8px">${st}</div>` : ''}${push}${rpe}${manual}${manualForm}</div>`;
 }
 function execHtml(x) {
   const c = x.score >= 85 ? 'var(--g)' : x.score >= 70 ? 'var(--y)' : 'var(--r)';
   return `<div class="done" style="margin-top:8px"><div class="row" style="justify-content:space-between"><span class="lab">Esecuzione</span><b style="font:500 22px var(--fd);color:${c}">${x.score}/100</b></div><div class="small" style="margin-top:4px">${esc(x.note)}</div>
-  <div class="row" style="gap:4px;margin-top:6px">${x.reps.map((r, i) => `<span class="tag" style="border-color:${r.w == null ? 'var(--r)' : r.w < r.lo ? 'var(--or)' : r.w > r.hi ? 'var(--y)' : 'var(--g)'};font-size:10.5px">R${i + 1} ${r.w ?? '–'}${r.w != null ? ' W' : ''}</span>`).join('')}</div></div>`;
+  <div class="row" style="gap:4px;margin-top:6px">${x.reps.map((r, i) => `<span class="tag" style="border-color:${r.w == null ? 'var(--r)' : r.pace ? { low: 'var(--or)', high: 'var(--y)', ok: 'var(--g)' }[r.st] : r.w < r.lo ? 'var(--or)' : r.w > r.hi ? 'var(--y)' : 'var(--g)'};font-size:10.5px">R${i + 1} ${r.w == null ? '–' : r.pace ? fmPace(r.w) : r.w + ' W'}</span>`).join('')}</div></div>`;
 }
 function yesterdayCard(d) {
   const y = addDays(today, -1), l = sortS(d.ses.filter(s => s.date === y)); if (!l.length) return '';
@@ -1583,10 +1995,12 @@ function vToday(d, coachView) {
   return h;
 }
 function sigCard(d) {
-  const g = trainSig(today, d.ses, d.acts); if (g.efNow == null && g.lastDec == null && !g.keysTot && g.acwr == null) return '';
+  const g = trainSig(today, d.ses, d.acts); if (g.efNow == null && g.rEfNow == null && g.lastDec == null && !g.keysTot && g.acwr == null) return '';
   const t = (lab, val, sub, col) => `<div><span class="lab">${lab}</span><b style="color:${col}">${val}</b><em>${sub}</em></div>`;
+  const sp = sportsOf(d);
   return `<div class="card"><h3>Segnali dall'allenamento</h3><div class="ppr">
-  ${t('Efficienza Z2 · W per battito', g.efNow ? g.efNow.toFixed(2) : '–', g.efPct != null ? `${g.efPct >= 0 ? '+' : ''}${g.efPct.toFixed(1)}% sulle settimane prima` : 'servono più fondi', g.efPct == null ? 'var(--fg)' : g.efPct < -5 ? 'var(--r)' : g.efPct < -2 ? 'var(--or)' : 'var(--g)')}
+  ${!sp.bici ? '' : t('Efficienza Z2 · W per battito', g.efNow ? g.efNow.toFixed(2) : '–', g.efPct != null ? `${g.efPct >= 0 ? '+' : ''}${g.efPct.toFixed(1)}% sulle settimane prima` : 'servono più fondi', g.efPct == null ? 'var(--fg)' : g.efPct < -5 ? 'var(--r)' : g.efPct < -2 ? 'var(--or)' : 'var(--g)')}
+  ${!sp.corsa ? '' : t('Efficienza corsa · metri per battito', g.rEfNow ? g.rEfNow.toFixed(2) : '–', g.rEfPct != null ? `${g.rEfPct >= 0 ? '+' : ''}${g.rEfPct.toFixed(1)}% sulle settimane prima` : 'servono più corse facili', g.rEfPct == null ? 'var(--fg)' : g.rEfPct < -5 ? 'var(--r)' : g.rEfPct < -2 ? 'var(--or)' : 'var(--g)') + t('Minuti di corsa · 7 giorni', g.runMin7 ? Math.round(g.runMin7) : '–', g.runRatio == null ? 'confronto dopo 3 settimane' : `${g.runRatio.toFixed(2)} volte la settimana più alta delle 3 prima`, g.runRatio == null ? 'var(--fg)' : g.runRatio > 1.3 ? 'var(--r)' : g.runRatio > 1.15 ? 'var(--or)' : 'var(--g)')}
   ${t('Deriva cardiaca · ultimo lungo', g.lastDec != null ? g.lastDec.toFixed(1) + '%' : '–', 'sotto il 5% è buona', g.lastDec == null ? 'var(--fg)' : g.lastDec > 8 ? 'var(--r)' : g.lastDec > 6 ? 'var(--or)' : 'var(--g)')}
   ${t('Sedute chiave · 14 giorni', g.keysTot ? `${g.keysOk} su ${g.keysTot}` : '–', 'riuscite come previsto', g.keysTot && g.keysOk < g.keysTot ? 'var(--or)' : 'var(--g)')}
   ${t('Carico 7 / 28 giorni', g.acwr != null ? g.acwr.toFixed(2) : '–', g.acwr == null ? 'dopo 3 settimane' : g.acwr > 1.5 ? 'troppo in fretta' : g.acwr > 1.3 ? 'attenzione' : g.acwr < .8 ? 'in calo' : 'crescita sostenibile', g.acwr == null ? 'var(--fg)' : g.acwr > 1.5 ? 'var(--r)' : g.acwr > 1.3 || g.acwr < .8 ? 'var(--or)' : 'var(--g)')}</div></div>`;
@@ -1598,53 +2012,91 @@ function vPlan(d, editable) {
   const weeks = d.plan.weeks || [], cur = weeks.findIndex(w => today >= w.start && today <= addDays(w.start, 6));
   const wi = ui.wk ?? Math.max(0, cur), w = weeks[wi] || weeks[0];
   let h = `<div class="card"><div class="wk"><button class="btn sec" data-wk="${wi - 1}" ${wi <= 0 ? 'disabled' : ''} aria-label="Settimana precedente">‹</button><h2>Settimana ${wi + 1} di ${weeks.length}</h2><button class="btn sec" data-wk="${wi + 1}" ${wi >= weeks.length - 1 ? 'disabled' : ''} aria-label="Settimana successiva">›</button></div>
-  <div class="row" style="justify-content:center;gap:6px;margin-bottom:10px"><span class="tag">${esc(w.phase)}</span>${w.rec ? '<span class="tag">scarico</span>' : ''}<span class="tag">${esc(TEMPLATES[d.plan.template]?.nome || d.plan.template)}</span></div>
+  <div class="row" style="justify-content:center;gap:6px;margin-bottom:10px"><span class="tag">${esc(w.phase)}</span>${w.rec && !/scarico/i.test(w.phase) ? '<span class="tag">scarico</span>' : ''}<span class="tag">${esc(TEMPLATES[d.plan.template]?.nome || d.plan.template)}</span>${w.runMin ? `<span class="tag">corsa ${fmMin(w.runMin)}</span>` : ''}</div>
   ${w.note ? `<div class="msg">${esc(w.note)}</div>` : ''}`;
   for (let i = 0; i < 7; i++) {
     const dt = addDays(w.start, i), l = sortS(d.ses.filter(s => s.date === dt && s.status !== 'annullata'));
-    h += `<div class="day ${dt === today ? 'today' : ''} ${dt < today ? 'past' : ''}"><div class="d">${GG[i]}<small>${ddmm(dt)}</small></div><div>${l.length ? l.map(s => `<button class="sx" data-ses="${s.id}" ${editable ? '' : 'disabled'}><span class="t"><span class="k" style="background:${COL[s.type]}"></span>${l.length > 1 ? `<span class="wh">${s.slot}</span>` : ''}${nameOf(s)}${s.variant === 'ridotta' ? ' · ridotta' : ''}</span> <span class="small muted">${fmMin(s.min || 0)}${s.status !== 'prevista' ? ' · ' + STN[s.status].toLowerCase() : ''}</span>${BIKE.has(s.type) && s.type !== 'GARA' ? `<div style="margin:6px 0 4px">${profSvg(s, d.ath.ftp, 36)}</div>` : ''}<div class="x">${esc(describe(s, d.ath.ftp, d.ath.lthr))}</div></button>${editable && ui.edit === 's:' + s.id ? sesEditor(s) : ''}`).join('') : '<span class="muted">Riposo</span>'}
-    ${editable ? `<button class="add" data-addses="${dt}">+ aggiungi</button>${ui.edit === 'a:' + dt ? addEditor(dt) : ''}` : ''}</div></div>`;
+    h += `<div class="day ${dt === today ? 'today' : ''} ${dt < today ? 'past' : ''}"><div class="d">${GG[i]}<small>${ddmm(dt)}</small></div><div>${l.length ? l.map(s => `<button class="sx" data-ses="${s.id}" ${editable ? '' : 'disabled'}><span class="t"><span class="k" style="background:${COL[s.type]}"></span>${l.length > 1 ? `<span class="wh">${s.slot}</span>` : ''}${nameOf(s)}${s.variant === 'ridotta' ? ' · ridotta' : ''}</span> <span class="small muted">${fmMin(s.min || 0)}${s.status !== 'prevista' ? ' · ' + STN[s.status].toLowerCase() : ''}</span>${isTrain(s.type) && !isRace(s.type) ? `<div style="margin:6px 0 4px">${profSvg(s, d.ath.ftp, 36)}</div>` : ''}<div class="x">${esc(describe(s, d.ath.ftp, d.ath.lthr, d.ath.run))}</div></button>${editable && ui.edit === 's:' + s.id ? sesEditor(s, d) : ''}`).join('') : '<span class="muted">Riposo</span>'}
+    ${editable ? `<button class="add" data-addses="${dt}">+ aggiungi</button>${ui.edit === 'a:' + dt ? addEditor(dt, d) : ''}` : ''}</div></div>`;
   }
   return h + '</div>';
 }
-const TYPES = ['Z2', 'LUNGO', 'SS', 'SOGLIA', 'VO2', 'TEMPO', 'FORZA', 'ANAER', 'OPEN', 'TEST', 'PTEST1', 'ALTRO', 'PESI', 'GARA'];
-function sesEditor(s) {
+const typesOf = d => { const sp = sportsOf(d); return [...(sp.bici ? ['Z2', 'LUNGO', 'SS', 'SOGLIA', 'VO2', 'TEMPO', 'FORZA', 'ANAER', 'OPEN', 'TEST', 'PTEST1', 'GARA'] : []), ...(sp.corsa ? ['CF', 'CL', 'CATT', 'CSAL', 'CMED', 'CSOG', 'CVO2', 'CGARA', 'CTEST', 'RGARA'] : []), 'ALTRO', 'PESI']; };
+/* durata, carico e distanza di gara di una seduta scritta a mano dal coach */
+function finishSes(s, pl) {
+  const q = pl?.params?.q || {}; if (['CGARA', 'RGARA'].includes(s.type) && !s.flags?.dist) s.flags = { ...(s.flags || {}), dist: isRunRace(q.raceType) ? q.raceType : '10k' };
+  s.step = Math.max(0, Math.min(s.step || 0, maxStep(s))); if (isTrain(s.type) && !FREEMIN.has(s.type)) s.min = minutesOf(s); s.tss = tssOf(s); return s;
+}
+function sesEditor(s, d) {
+  const TYPES = [...new Set([s.type, ...typesOf(d)])];
   return `<div class="ed f"><div class="row"><label style="flex:1;margin:0"><span class="lab">Tipo</span><select id="e_type">${TYPES.map(t => `<option value="${t}" ${t === s.type ? 'selected' : ''}>${NOME[t]}</option>`).join('')}</select></label><label style="flex:1;margin:0"><span class="lab">Data</span><input type="date" id="e_date" value="${s.date}"></label></div>
-  <div class="row"><label style="flex:1;margin:0"><span class="lab">Minuti (fondo e lungo)</span><input type="number" id="e_min" value="${s.min || 60}"></label><label style="flex:1;margin:0"><span class="lab">Gradino</span><input type="number" id="e_step" value="${s.step || 0}" min="0" max="7"></label></div>
+  <div class="row"><label style="flex:1;margin:0"><span class="lab">Minuti (facili e lunghi)</span><input type="number" id="e_min" value="${s.min || 60}"></label><label style="flex:1;margin:0"><span class="lab">Gradino</span><input type="number" id="e_step" value="${s.step || 0}" min="0" max="7"></label></div>
   <div class="row"><label style="flex:1;margin:0"><span class="lab">Momento</span><select id="e_slot">${[['M', 'Mattina'], ['P', 'Pomeriggio'], ['S', 'Sera']].map(([k, l]) => `<option value="${k}" ${k === s.slot ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label style="flex:1;margin:0"><span class="lab">Versione</span><select id="e_var"><option value="normale">Normale</option><option value="ridotta" ${s.variant === 'ridotta' ? 'selected' : ''}>Ridotta</option></select></label></div>
   <label><span class="lab">Stato</span><select id="e_status">${Object.entries(STN).map(([k, l]) => `<option value="${k}" ${k === s.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label><span class="lab">Nota per l'atleta</span><input type="text" id="e_note" value="${esc(s.coach_note || '')}"></label>
   <div class="row"><button class="btn" data-sesave="${s.id}">Salva</button><button class="btn sec" data-sesdel="${s.id}">Elimina</button><button class="btn sec" data-cancel="1">Chiudi</button></div></div>`;
 }
-function addEditor(dt) {
+function addEditor(dt, d) {
+  const TYPES = typesOf(d);
   return `<div class="ed f"><div class="row"><label style="flex:1;margin:0"><span class="lab">Tipo</span><select id="n_type">${TYPES.map(t => `<option value="${t}">${NOME[t]}</option>`).join('')}</select></label><label style="flex:1;margin:0"><span class="lab">Minuti</span><input type="number" id="n_min" value="60"></label></div>
   <div class="row"><label style="flex:1;margin:0"><span class="lab">Momento</span><select id="n_slot"><option value="P">Pomeriggio</option><option value="M">Mattina</option><option value="S">Sera</option></select></label><label style="flex:1;margin:0"><span class="lab">Gradino</span><input type="number" id="n_step" value="1" min="0" max="7"></label></div>
   <div class="row"><button class="btn" data-addsave="${dt}">Aggiungi</button><button class="btn sec" data-cancel="1">Chiudi</button></div></div>`;
 }
 
 /* ---------------- progressi */
-function lineSvg(pts, col, fmtv, band) {
+function lineSvg(pts, col, fmtv, band, ends) {
   const P = pts.filter(p => p.v != null); if (P.length < 2) return '<p class="small muted">Servono almeno due settimane di dati.</p>';
   const vs = P.map(p => p.v), lo = Math.min(...vs, band ? band[0] : Infinity) * .97, hi = Math.max(...vs, band ? band[1] : -Infinity) * 1.03;
   const W0 = 340, H = 110, x = i => 24 + (W0 - 40) * i / Math.max(1, pts.length - 1), y = v => 12 + (H - 34) * (1 - (v - lo) / (hi - lo || 1));
   const b = band ? `<rect x="18" y="${y(band[1])}" width="${W0 - 22}" height="${Math.max(0, y(band[0]) - y(band[1]))}" fill="var(--g)" opacity=".12"/>` : '';
-  return `<svg viewBox="0 0 ${W0} ${H}" width="100%" role="img" style="font:10px var(--fm);fill:var(--mu)">${b}<polyline points="${P.map(p => `${x(p.i)},${y(p.v)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="2"/>${P.map(p => `<circle cx="${x(p.i)}" cy="${y(p.v)}" r="3" fill="${col}"/>`).join('')}<text x="${x(P[0].i)}" y="${y(P[0].v) - 7}" text-anchor="middle">${fmtv(P[0].v)}</text><text x="${x(P[P.length - 1].i)}" y="${y(P[P.length - 1].v) - 7}" text-anchor="middle" style="fill:var(--fg)">${fmtv(P[P.length - 1].v)}</text><text x="${x(0)}" y="${H - 4}" text-anchor="middle">S1</text><text x="${x(pts.length - 1)}" y="${H - 4}" text-anchor="middle">S${pts.length}</text></svg>`;
+  return `<svg viewBox="0 0 ${W0} ${H}" width="100%" role="img" style="font:10px var(--fm);fill:var(--mu)">${b}<polyline points="${P.map(p => `${x(p.i)},${y(p.v)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="2"/>${P.map(p => `<circle cx="${x(p.i)}" cy="${y(p.v)}" r="3" fill="${col}"/>`).join('')}<text x="${x(P[0].i)}" y="${y(P[0].v) - 7}" text-anchor="middle">${fmtv(P[0].v)}</text><text x="${x(P[P.length - 1].i)}" y="${y(P[P.length - 1].v) - 7}" text-anchor="middle" style="fill:var(--fg)">${fmtv(P[P.length - 1].v)}</text><text x="${x(0)}" y="${H - 4}" text-anchor="${ends ? 'start' : 'middle'}">${ends ? ends[0] : 'S1'}</text><text x="${x(pts.length - 1)}" y="${H - 4}" text-anchor="${ends ? 'end' : 'middle'}">${ends ? ends[1] : 'S' + pts.length}</text></svg>`;
+}
+/* fitness: media del carico su 42 giorni, divisa per sport */
+function fitCard(d) {
+  const lo = {}; d.ses.forEach(x => { const a = x.actual; if (a?.activity_id && a.rpe && a.load != null) lo[a.activity_id] = +a.load; });
+  const f = fitness(d.acts, today, lo); if (!f) return '';
+  if (!f.ready) return `<div class="card"><h3>Fitness</h3><p><b>In costruzione</b>: ${f.days} giorni di dati su 42.</p><p class="small muted">Serve un mese e mezzo di attività per un valore affidabile.</p></div>`;
+  const sp = sportsOf(d), N = f.now, D1 = f.delta, sg = v => `${v > 0 ? '+' : ''}${Math.round(v)}`, col = v => Math.round(v) > 0 ? 'up' : Math.round(v) < 0 ? 'dn' : '';
+  const ST = { troppo: ['Carico molto alto', 'La fatica supera di molto la fitness: serve recupero.', 'var(--r)'], produttivo: ['In costruzione di forma', 'Ti alleni più della tua media: la fitness cresce.', 'var(--g)'], fresco: ['Fresco', 'Fatica e fitness sono in equilibrio.', 'var(--cy)'], 'in calo': ['Carico in calo', 'Ti alleni meno della tua media: bene prima di una gara, altrimenti la fitness scende.', 'var(--or)'] }[f.state];
+  const rows = [['corsa', 'Corsa'], ['bici', 'Bici'], ['altro', 'Altri sport']].filter(([k]) => N[k] >= .5 || sp[k]);
+  const wk = f.series.filter((_, i) => (f.series.length - 1 - i) % 7 === 0).slice(-12).filter((_, i, l) => l.length > 6 ? i > l.length - 13 && f.series.indexOf(_) >= 20 : true), kg = d.ath.weight;
+  return `<div class="card" id="fit"><h3>Fitness</h3><div class="row" style="align-items:baseline;gap:12px;margin-top:6px"><b style="font:600 46px var(--fd)">${Math.round(N.tot)}</b>${D1 ? `<span class="small ${col(D1.tot)}">${sg(D1.tot)} in 4 settimane</span>` : ''}</div>
+  <p style="margin:4px 0 0;color:${ST[2]}"><b>${ST[0]}</b></p><p class="small muted" style="margin:2px 0 8px">${ST[1]}</p>
+  ${lineSvg(wk.map((x, i) => ({ i, v: x.tot })), 'var(--lime)', v => Math.round(v), null, [ddmm(wk[0].date), 'oggi'])}
+  <table class="tbl"><tr><th>Sport</th><th>Fitness</th><th>4 settimane</th></tr>${rows.map(([k, l]) => `<tr><td>${l}</td><td>${Math.round(N[k])}</td><td class="${D1 ? col(D1[k]) : ''}">${D1 ? sg(D1[k]) : '–'}</td></tr>`).join('')}</table>
+  ${sp.bici && d.ath.ftp && kg ? `<p class="small" style="margin:10px 0 0">Soglia in bici: <b>${(d.ath.ftp / kg).toFixed(2).replace('.', ',')} W/kg</b></p>` : ''}
+  <details style="margin-top:8px"><summary class="small">Come si legge</summary><p class="small muted">È la media del carico quotidiano degli ultimi 42 giorni: dice quanto lavoro il corpo è abituato a sostenere. Le parti si sommano nel totale, ma non si trasferiscono: la fitness in bici aiuta il cuore, non prepara le gambe agli impatti della corsa. Confrontala con te stesso, non con altri.</p></details></div>`;
+}
+/* km di corsa a settimana, ultime 8 settimane */
+function runKmCard(d) {
+  const W = Array.from({ length: 8 }, (_, i) => { const b = addDays(today, -7 * (7 - i)), a = addDays(b, -6); return d.acts.filter(x => isRunAct(x) && x.date >= a && x.date <= b); });
+  const km = W.map(l => l.reduce((a, x) => a + (+x.distance || 0), 0) / 1000); if (!km.some(x => x > 0)) return '';
+  const g = trainSig(today, d.ses, d.acts);
+  return `<div class="card"><h3>Km di corsa a settimana</h3><p class="small muted">Blocchi di 7 giorni fino a oggi.</p>${lineSvg(km.map((v, i) => ({ i, v })), 'var(--lime)', v => Math.round(v) + ' km', null, ['8 sett. fa', 'oggi'])}<p class="small" style="margin:6px 0 0">${g.runRatio == null ? 'Il controllo della crescita parte dopo qualche settimana di corse.' : `Minuti di corsa: <b class="${g.runRatio > 1.3 ? 'err' : ''}">${g.runRatio.toFixed(2).replace('.', ',')}</b> volte la settimana più alta delle 3 precedenti. Sopra 1,3 l'app riduce le corse facili.`}</p></div>`;
 }
 function vProgress(d) {
-  if (!d.plan) return `<div class="card"><p class="muted">I progressi compaiono con il primo piano attivo.</p></div>` + curveCard(d, false);
+  if (!d.plan) return `<div class="card"><p class="muted">I progressi del piano compaiono con il primo piano attivo.</p></div>` + fitCard(d) + (sportsOf(d).bici ? curveCard(d, false) : '');
+  const sp = sportsOf(d), M = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
   const weeks = d.plan.weeks.filter(w => w.start <= today);
-  const wk = weeks.map((w, i) => { const l = d.ses.filter(s => s.date >= w.start && s.date <= addDays(w.start, 6)); const ef = l.map(s => s.actual?.ef).filter(Boolean), dec = l.filter(s => s.type === 'LUNGO').map(s => s.actual?.decoupling).filter(x => x != null); const g = trainSig(addDays(w.start, 7) > today ? today : addDays(w.start, 7), d.ses, d.acts); return { i, ef: ef.length ? ef.reduce((a, b) => a + b, 0) / ef.length : null, dec: dec.length ? dec.reduce((a, b) => a + b, 0) / dec.length : null, ac: g.acwr }; });
-  const keys = d.ses.filter(s => KEY.has(s.type) && s.type !== 'LUNGO' && ['fatta', 'saltata'].includes(s.status)), ok = keys.filter(s => s.status === 'fatta').length;
-  const f0 = d.ftpH[0]?.ftp || d.ath.ftp, f1 = d.ath.ftp;
-  const efs = wk.filter(x => x.ef != null), efK = efs.length ? `${efs[efs.length - 1].ef.toFixed(2)}${efs.length > 1 ? ` <small class="${efs[efs.length - 1].ef >= efs[0].ef ? 'up' : 'dn'}">${((efs[efs.length - 1].ef / efs[0].ef - 1) * 100).toFixed(0)}%</small>` : ''}` : '–';
+  const wk = weeks.map((w, i) => { const l = d.ses.filter(s => s.date >= w.start && s.date <= addDays(w.start, 6)), efs = F => M(l.filter(s => F.has(s.type)).map(s => +s.actual?.ef).filter(Boolean)), g = trainSig(addDays(w.start, 7) > today ? today : addDays(w.start, 7), d.ses, d.acts); return { i, ef: efs(BIKE), ref: M(l.filter(s => ['CF', 'CL'].includes(s.type)).map(s => +s.actual?.ef).filter(Boolean)), dec: M(l.filter(s => isLong(s.type)).map(s => s.actual?.decoupling).filter(x => x != null)), ac: g.acwr }; });
+  const keys = d.ses.filter(s => KEY.has(s.type) && !isLong(s.type) && ['fatta', 'saltata'].includes(s.status)), ok = keys.filter(s => s.status === 'fatta').length;
+  const f0 = d.ftpH[0]?.ftp || d.ath.ftp, f1 = d.ath.ftp, p1 = d.ath.run?.pace, p0 = d.runH[0]?.pace || p1;
+  const trend = k => { const l = wk.filter(x => x[k] != null); return l.length ? `${l[l.length - 1][k].toFixed(2)}${l.length > 1 ? ` <small class="${l[l.length - 1][k] >= l[0][k] ? 'up' : 'dn'}">${((l[l.length - 1][k] / l[0][k] - 1) * 100).toFixed(0)}%</small>` : ''}` : '–'; };
   const decs = wk.filter(x => x.dec != null), decK = decs.length ? decs[decs.length - 1].dec.toFixed(1) + '%' : '–';
-  const L = Object.values(d.W).filter(w => w.ctl != null).sort((a, b) => a.date.localeCompare(b.date));
-  return `<div class="kpi"><div><b>${f1 || '–'} W${f0 && f1 && f1 !== f0 ? ` <small class="${f1 > f0 ? 'up' : 'dn'}">${f1 > f0 ? '+' : ''}${f1 - f0}</small>` : ''}</b><span class="lab">FTP</span></div><div><b>${keys.length ? Math.round(ok / keys.length * 100) + '%' : '–'}</b><span class="lab">Sedute chiave riuscite</span></div><div><b>${efK}</b><span class="lab">Efficienza Z2</span></div><div><b>${decK}</b><span class="lab">Deriva nei lunghi</span></div></div>
-  <div style="height:14px"></div>${curveCard(d, false)}<div class="card"><h3>Motore aerobico</h3><p class="small muted">Efficienza nei fondi: se sale, a parità di battiti spingi più watt.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.ef })), 'var(--lime)', v => v.toFixed(2))}</div>
-  <div class="card"><h3>Durata</h3><p class="small muted">Deriva cardiaca nelle uscite lunghe. Sotto il 5% è buona.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.dec })), 'var(--or)', v => v.toFixed(1) + '%', [0, 5])}</div>
+  const K = [];
+  if (sp.bici) K.push([`${f1 || '–'} W${f0 && f1 && f1 !== f0 ? ` <small class="${f1 > f0 ? 'up' : 'dn'}">${f1 > f0 ? '+' : ''}${f1 - f0}</small>` : ''}`, 'FTP']);
+  if (sp.corsa) K.push([`${p1 ? fmPace(p1) : '–'}${p0 && p1 && p1 !== p0 ? ` <small class="${p1 < p0 ? 'up' : 'dn'}">${p1 < p0 ? '−' : '+'}${Math.abs(p1 - p0)}"</small>` : ''}`, 'Passo di soglia /km']);
+  K.push([keys.length ? Math.round(ok / keys.length * 100) + '%' : '–', 'Sedute chiave riuscite']);
+  if (!sp.corsa) K.push([trend('ef'), 'Efficienza Z2']); else if (!sp.bici) K.push([trend('ref'), 'Efficienza corsa']);
+  K.push([decK, 'Deriva nei lunghi']);
+  return `<div class="kpi">${K.map(([v, l]) => `<div><b>${v}</b><span class="lab">${l}</span></div>`).join('')}</div>
+  <div style="height:14px"></div>${fitCard(d)}${sp.corsa ? runKmCard(d) : ''}${sp.bici ? curveCard(d, false) : ''}
+  ${sp.corsa ? `<div class="card"><h3>Motore aerobico: corsa</h3><p class="small muted">Metri per battito nelle corse facili: se salgono, a parità di battiti vai più forte.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.ref })), 'var(--lime)', v => v.toFixed(2))}</div>` : ''}
+  ${sp.bici ? `<div class="card"><h3>Motore aerobico${sp.corsa ? ': bici' : ''}</h3><p class="small muted">Efficienza nei fondi: se sale, a parità di battiti spingi più watt.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.ef })), 'var(--lime)', v => v.toFixed(2))}</div>` : ''}
+  <div class="card"><h3>Durata</h3><p class="small muted">Deriva cardiaca nei lunghi. Sotto il 5% è buona.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.dec })), 'var(--or)', v => v.toFixed(1) + '%', [0, 5])}</div>
   <div class="card"><h3>Crescita del carico</h3><p class="small muted">Carico 7 giorni su media 28. Fascia verde 0,8-1,3.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.ac })), 'var(--cy)', v => v.toFixed(2), [.8, 1.3])}</div>
-  <div class="card"><h3>Fitness e forma</h3><canvas id="ch" data-l='${JSON.stringify(L.map(w => [w.date, Math.round(w.ctl), Math.round(w.atl)]))}' height="160" style="width:100%"></canvas><div class="small muted">Linea verde: fitness (CTL) · azzurra: fatica (ATL), da Intervals.icu</div></div>
-  ${d.ftpH.length ? `<div class="card"><h3>Storico FTP</h3><table class="tbl"><tr><th>Data</th><th>FTP</th><th>FC soglia</th><th>Fonte</th></tr>${d.ftpH.map(f => `<tr><td>${ddmm(f.date)}</td><td>${f.ftp}</td><td>${f.lthr || '–'}</td><td>${esc(f.source || '')}</td></tr>`).join('')}</table></div>` : ''}`;
+  ${sp.corsa && d.runH.length ? `<div class="card"><h3>Storico passo di soglia</h3><table class="tbl"><tr><th>Data</th><th>Passo</th><th>FC soglia</th><th>Fonte</th></tr>${d.runH.map(f => `<tr><td>${ddmm(f.date)}</td><td>${fmPace(f.pace)}</td><td>${f.lthr || '–'}</td><td>${esc(f.source || '')}</td></tr>`).join('')}</table></div>` : ''}
+  ${sp.bici && d.ftpH.length ? `<div class="card"><h3>Storico FTP</h3><table class="tbl"><tr><th>Data</th><th>FTP</th><th>FC soglia</th><th>Fonte</th></tr>${d.ftpH.map(f => `<tr><td>${ddmm(f.date)}</td><td>${f.ftp}</td><td>${f.lthr || '–'}</td><td>${esc(f.source || '')}</td></tr>`).join('')}</table></div>` : ''}`;
 }
 /* ---------------- curva di potenza (da Intervals, caricata a parte per non rallentare la pagina) */
 const curves = {}, CK = [[5, '5"', 'p5s'], [60, "1'", 'p1m'], [300, "5'", 'p5m'], [1200, "20'", 'p20'], [3600, "60'", 'p60']];
@@ -1674,13 +2126,6 @@ function curveHtml(c, fill) {
   <p class="small muted" style="margin-top:8px">Watt migliori del periodo ${rg(c.ranges[0])}${V.length ? `, confrontati con ${rg(c.ranges[1])}` : ''}. Un calo può voler dire solo che quella durata non è stata provata a tutta.</p>
   ${fill ? '<button class="btn sec" data-act="fillcurve">Riporta nei campi del test</button>' : ''}`;
 }
-function drawCharts() {
-  const c = $('ch'); if (!c) return; const L = JSON.parse(c.dataset.l || '[]'); if (L.length < 2) return;
-  const r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1; c.width = r.width * dpr; c.height = 160 * dpr; const g = c.getContext('2d'); g.scale(dpr, dpr);
-  const W0 = r.width, H = 160, mx = Math.max(...L.flatMap(x => [x[1], x[2]])) * 1.1, x = i => 10 + (W0 - 20) * i / (L.length - 1), y = v => H - 16 - (H - 30) * v / mx;
-  [[1, '#c8f23a'], [2, '#43c7e0']].forEach(([k, col]) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); L.forEach((p, i) => i ? g.lineTo(x(i), y(p[k])) : g.moveTo(x(i), y(p[k]))); g.stroke(); });
-  g.fillStyle = '#7d8993'; g.font = '10px ui-monospace'; g.fillText(ddmm(L[0][0]), 10, H - 2); g.textAlign = 'right'; g.fillText(ddmm(L[L.length - 1][0]), W0 - 10, H - 2);
-}
 
 /* ---------------- profilo */
 async function vProfile() {
@@ -1691,7 +2136,8 @@ async function vProfile() {
     h += `<div class="card"><h3>Intervals.icu</h3><p>${a.connected ? `<span class="ok">Collegato</span> · atleta ${esc(a.intervals_id)}` : '<span class="warn">Non collegato</span>'}</p><p class="small muted">Ultimo aggiornamento: ${a.last_sync ? new Date(a.last_sync).toLocaleString('it-IT') : 'mai'}</p>${a.sync_error ? `<p class="err">${esc(a.sync_error)}</p>` : ''}
     <div class="row">${a.connected ? '<button class="btn sec" data-act="sync" data-id="' + me + '">Aggiorna ora</button><button class="btn sec" data-act="disconnect">Scollega</button>' : ''}</div></div>`;
     if (!a.connected && a.consent_health) h += connectCard(a);
-    h += `<div class="card"><h3>Valori attuali</h3><p>FTP <b>${a.ftp || '–'} W</b> · FC di soglia <b>${a.lthr || '–'}</b> · Test <b>${a.proto === 'rpo' ? 'RPO 1\'+12\'' : '20 minuti'}</b></p><p class="small muted">Li aggiorna il coach dopo ogni test. Quando cambia la FTP, aggiornala anche nel profilo di Zwift e MyWhoosh: quelle app non la ricevono in automatico.</p></div>`;
+    const [mpl] = await db.select('plans', { eq: { athlete_id: me, status: 'attivo' } }), apl = sportsOf({ plan: mpl, ath: a });
+    h += `<div class="card"><h3>Valori attuali</h3>${apl.corsa ? `<p>Corsa: passo di soglia <b>${pace(a.run?.pace)}</b> · FC di soglia <b>${a.run?.lthr || '–'}</b></p>` : ''}${!apl.bici ? '<p class="small muted">Li aggiorna il coach dopo ogni test.</p>' : `<p>FTP <b>${a.ftp || '–'} W</b> · FC di soglia <b>${a.lthr || '–'}</b> · Test <b>${a.proto === 'rpo' ? 'RPO 1\'+12\'' : '20 minuti'}</b></p><p class="small muted">Li aggiorna il coach dopo ogni test. Quando cambia la FTP, aggiornala anche nel profilo di Zwift e MyWhoosh: quelle app non la ricevono in automatico.</p>`}</div>`;
     if (!prof.is_coach || a.questionnaire?.goal) h += `<details class="card"><summary><b>Questionario</b></summary>${qForm(a.questionnaire || {}, 'saveq')}</details>`;
     h += `<div class="card"><h3>Privacy</h3><p class="small">Dati sulla salute: ${a.consent_health ? 'consenso dato il ' + new Date(a.consent_health).toLocaleDateString('it-IT') : 'nessun consenso'} · Condivisione con il coach: ${a.consent_coach ? 'sì' : 'no'}</p>
     <div class="row">${a.consent_coach ? '<button class="btn sec" data-act="revoke_coach">Revoca condivisione col coach</button>' : a.consent_health ? '<button class="btn sec" data-act="give_coach">Condividi con il coach</button>' : ''}<button class="btn sec" data-act="delete_me">Elimina account e dati</button></div></div>`;
@@ -1716,7 +2162,7 @@ async function vAlerts() {
   let h = `<h2 style="font-size:30px;margin-bottom:12px">Chi ha bisogno di te</h2>`;
   pend.forEach(d => { h += `<div class="card al"><div class="lab">${name(d.athlete_id)} · da approvare</div><p><b style="color:${SEMC[d.sem]}">${SEMN[d.sem]} ${d.score ?? ''}</b></p>${(d.changes || []).map(c => `<div class="msg">${esc(c.msg)}</div>`).join('')}<div class="row"><button class="btn" data-resolve="${d.athlete_id}:1">Approva</button><button class="btn sec" data-resolve="${d.athlete_id}:0">Lascia il piano</button><button class="btn sec" data-open="${d.athlete_id}">Apri</button></div></div>`; });
   if (!al.length && !pend.length) h += `<div class="card"><p>Nessun avviso. Tutti gli atleti stanno seguendo il piano.</p></div>`;
-  al.forEach(a => { h += `<div class="card al ${a.level}"><div class="lab">${name(a.athlete_id)} · ${ddmm(a.date)}</div><p style="margin:6px 0 10px">${esc(a.text)}</p><div class="row"><button class="btn sec" data-open="${a.athlete_id}">Apri atleta</button>${a.kind === 'focus' ? `<button class="btn sec" data-openplan="${a.athlete_id}">Vedi proposta</button>` : ''}${a.kind.startsWith('test-') ? `<button class="btn sec" data-opentest="${a.athlete_id}">Inserisci test</button>` : ''}<button class="btn sec" data-done="${a.id}">Risolto</button></div></div>`; });
+  al.forEach(a => { h += `<div class="card al ${a.level}"><div class="lab">${name(a.athlete_id)} · ${ddmm(a.date)}</div><p style="margin:6px 0 10px">${esc(a.text)}</p><div class="row"><button class="btn sec" data-open="${a.athlete_id}">Apri atleta</button>${a.kind.startsWith('focus') ? `<button class="btn sec" data-openplan="${a.athlete_id}">Vedi proposta</button>` : ''}${a.kind.startsWith('test-') ? `<button class="btn sec" data-opentest="${a.athlete_id}">Inserisci test</button>` : ''}<button class="btn sec" data-done="${a.id}">Risolto</button></div></div>`; });
   return h;
 }
 async function vAthletes() {
@@ -1730,17 +2176,17 @@ async function vAthletes() {
     const a = aths.find(x => x.id === p.id) || {}, d = decs.find(x => x.athlete_id === p.id), n = al.filter(x => x.athlete_id === p.id).length, pl = plans.find(x => x.athlete_id === p.id);
     const wk = pl ? (pl.weeks || []).findIndex(w => today >= w.start && today <= addDays(w.start, 6)) + 1 : 0;
     h += `<button class="lst" data-open="${p.id}"><div class="row" style="justify-content:space-between"><h3><span class="pill" style="background:${d ? SEMC[d.sem] : 'var(--bd)'}"></span>${esc(p.name || p.email)}${p.id === me ? ' <small class="small muted">(tu)</small>' : ''}</h3>${n ? `<span class="tag hl">${n} avvisi</span>` : ''}</div>
-    <div class="small muted" style="margin-top:6px">${d ? `Prontezza ${d.score ?? '–'} · ` : ''}${pl ? `${esc(TEMPLATES[pl.template]?.nome || pl.template)} · sett. ${wk}/${(pl.weeks || []).length}` : 'Nessun piano'} · FTP ${a.ftp || '–'}${!a.consent_coach ? ' · <span class="warn">dati non condivisi</span>' : ''}${!a.connected ? ' · Intervals non collegato' : ''}</div></button>`;
+    <div class="small muted" style="margin-top:6px">${d ? `Prontezza ${d.score ?? '–'} · ` : ''}${pl ? `${esc(TEMPLATES[pl.template]?.nome || pl.template)} · sett. ${wk}/${(pl.weeks || []).length}` : 'Nessun piano'} · ${thrTxt(a, sportsOf({ plan: pl, ath: a }))}${!a.consent_coach ? ' · <span class="warn">dati non condivisi</span>' : ''}${!a.connected ? ' · Intervals non collegato' : ''}</div></button>`;
   });
   return h;
 }
 async function vCoachAthlete(aid) {
   const d = await loadAthlete(aid);
   const subs = [['oggi', 'Oggi'], ['dati', 'Dati'], ['att', 'Attività'], ['piano', 'Piano'], ['nuovo', 'Nuovo piano'], ['test', 'Test'], ['prog', 'Progressi'], ['imp', 'Impostazioni']];
-  let h = `<button class="back" data-back="1">‹ Atleti</button><h2 style="font-size:32px">${esc(d.p.name || d.p.email)}</h2><p class="small muted" style="margin:4px 0 12px">${d.plan ? esc(TEMPLATES[d.plan.template]?.nome) : 'Nessun piano attivo'} · FTP ${d.ath.ftp || '–'} · ${AUTON[d.ath.autonomy]}</p>
+  let h = `<button class="back" data-back="1">‹ Atleti</button><h2 style="font-size:32px">${esc(d.p.name || d.p.email)}</h2><p class="small muted" style="margin:4px 0 12px">${d.plan ? esc(TEMPLATES[d.plan.template]?.nome) : 'Nessun piano attivo'} · ${thrTxt(d.ath, sportsOf(d))} · ${AUTON[d.ath.autonomy]}</p>
   <div class="tabs">${subs.map(([k, l]) => `<button class="chip" data-sub="${k}" aria-pressed="${ui.sub === k}">${l}</button>`).join('')}</div>`;
   if (!d.ath.consent_coach && aid !== me) return h + `<div class="card"><p>L'atleta non ha ancora dato il consenso a condividere i dati con te.</p></div>`;
-  if (['oggi', 'piano', 'test'].includes(ui.sub)) h += focusCard(d);
+  if (['oggi', 'piano', 'test'].includes(ui.sub)) h += focusCard(d) + focusCard(d, true);
   switch (ui.sub) {
     case 'oggi': h += vToday(d, true); break;
     case 'dati': h += vData(d); break;
@@ -1776,23 +2222,36 @@ function vActs(d) {
   return `<div class="card"><h3>Previsto e fatto · 14 giorni</h3>${days.map(dt => {
     const l = sortS(d.ses.filter(s => s.date === dt)), extra = d.acts.filter(a => a.date === dt && !a.session_id && !l.some(s => s.actual?.activity_id === a.id));
     if (!l.length && !extra.length) return '';
-    return `<div class="day"><div class="d">${GG[dow(dt)]}<small>${ddmm(dt)}</small></div><div>${l.map(s => { const a = s.actual || {}; return `<div style="margin-bottom:6px"><b>${nameOf(s)}</b>${s.variant === 'ridotta' ? ' (rid.)' : ''} <span class="small muted">${fmMin(s.min || 0)} · ${s.tss || 0} prev.</span><br><span class="small ${s.status === 'fatta' ? 'ok' : 'warn'}">${s.status === 'fatta' ? `${fmMin(a.min || 0)} · carico ${Math.round(a.load || 0)}${a.ef ? ` · EF ${(+a.ef).toFixed(2)}` : ''}${a.decoupling != null ? ` · deriva ${a.decoupling}%` : ''}${a.rpe ? ` · fatica ${a.rpe}` : ''}${a.exec ? ` · esecuzione ${a.exec.score}/100` : ''}` : STN[s.status]}</span>${a.exec && a.exec.score < 85 ? `<br><span class="small muted">${esc(a.exec.note)}</span>` : ''}</div>`; }).join('')}${extra.map(a => `<div class="small muted">Fuori programma: ${esc(a.type)} ${fmMin(a.minutes || 0)} · carico ${Math.round(a.load || 0)}</div>`).join('')}</div></div>`;
+    return `<div class="day"><div class="d">${GG[dow(dt)]}<small>${ddmm(dt)}</small></div><div>${l.map(s => { const a = s.actual || {}; return `<div style="margin-bottom:6px"><b>${nameOf(s)}</b>${s.variant === 'ridotta' ? ' (rid.)' : ''} <span class="small muted">${fmMin(s.min || 0)} · ${s.tss || 0} prev.</span><br><span class="small ${s.status === 'fatta' ? 'ok' : 'warn'}">${s.status === 'fatta' ? `${fmMin(a.min || 0)}${kmTxt(a)} · carico ${Math.round(a.load || 0)}${a.ef ? ` · EF ${(+a.ef).toFixed(2)}` : ''}${a.decoupling != null ? ` · deriva ${a.decoupling}%` : ''}${a.rpe ? ` · fatica ${a.rpe}` : ''}${a.exec ? ` · esecuzione ${a.exec.score}/100` : ''}` : STN[s.status]}</span>${a.exec && a.exec.score < 85 ? `<br><span class="small muted">${esc(a.exec.note)}</span>` : ''}</div>`; }).join('')}${extra.map(a => `<div class="small muted">Fuori programma: ${esc(a.type)} ${fmMin(a.minutes || 0)}${kmTxt({ km: isRunAct(a) && a.distance ? a.distance / 1000 : 0, min: a.minutes })} · carico ${Math.round(a.load || 0)}</div>`).join('')}</div></div>`;
   }).join('')}</div>`;
 }
 const focN = k => k ? FOCN[k] : 'nessuno';
-const propOf = d => focusProposal(d.plan, d.ses, d.ath.pp, d.ppDate, today);
-function focusCard(d) {
-  const p = propOf(d); if (!p) return '';
+const propOf = d => planSports(d.plan)?.bici === 0 ? null : focusProposal(d.plan, d.ses, d.ath.pp, d.ppDate, today);
+const rpropOf = d => runFocusProposal(d.plan, d.ses, d.ath.run, today);
+const rfocN = k => k ? RFOCN[k] : 'nessuno';
+function focusCard(d, run) {
+  const p = run ? rpropOf(d) : propOf(d), focN = k => k ? (run ? RFOCN : FOCN)[k] : 'nessuno'; if (!p) return '';
   const lab = s => `${nameOf(s)}${s.type === 'LUNGO' ? (s.flags?.fin ? ' con finale a ritmo gara' : ' solo fondo') : s.type === 'Z2' ? (s.flags?.spr ? ' con sprint' : ' senza sprint') : ''}`;
-  return `<div class="card al" id="fprop"><h3>Cambio di focus proposto</h3><p style="margin:8px 0 4px">Prima: <b>${focN(p.cur)}</b> → Ora: <b style="color:var(--lime)">${focN(p.best)}</b></p>
-  <p class="small muted">Test del ${ddmm(p.date)}: ${p.why}.${p.old60 ? ' I 60\' e i 20\' da stanco, se non li hai inseriti con questo test, usano i rapporti precedenti.' : ''}</p>
+  return `<div class="card al" id="${run ? 'rprop' : 'fprop'}"><h3>Cambio di focus proposto${run ? ': corsa' : ''}</h3><p style="margin:8px 0 4px">Prima: <b>${focN(p.cur)}</b> → Ora: <b style="color:var(--lime)">${focN(p.best)}</b></p>
+  <p class="small muted">${run ? 'Tempi' : 'Test'} del ${ddmm(p.date)}: ${p.why}.${p.old60 ? ' I 60\' e i 20\' da stanco, se non li hai inseriti con questo test, usano i rapporti precedenti.' : ''}</p>
   ${p.changes.length ? `<p>Cambiano ${p.changes.length} sedute, dalla settimana ${p.week}. Gara, scarichi, test, durata dei lunghi e sedute modificate da te restano come sono.</p>
-  <details><summary class="small">Vedi le sedute prima e dopo</summary>${p.changes.map(c => `<div class="day"><div class="d">${GG[dow(c.date)]}<small>${ddmm(c.date)}</small></div><div><span class="muted" style="text-decoration:line-through">${lab(c.from)}</span><br><b>${lab(c.to)}</b><div class="x">${esc(describe(c.to, d.ath.ftp, d.ath.lthr))}</div></div></div>`).join('')}</details>`
+  <details><summary class="small">Vedi le sedute prima e dopo</summary>${p.changes.map(c => `<div class="day"><div class="d">${GG[dow(c.date)]}<small>${ddmm(c.date)}</small></div><div><span class="muted" style="text-decoration:line-through">${lab(c.from)}</span><br><b>${lab(c.to)}</b><div class="x">${esc(describe(c.to, d.ath.ftp, d.ath.lthr, d.ath.run))}</div></div></div>`).join('')}</details>`
       : '<p>Nessuna seduta da cambiare: quelle rimaste allenano già questo punto. Applicando si aggiorna solo il focus del piano.</p>'}
-  <div class="row" style="margin-top:12px"><button class="btn" data-act="focusok" data-id="${d.ath.id}">Applica</button><button class="btn sec" data-act="focusno" data-id="${d.ath.id}">Lascia il piano</button></div></div>`;
+  <div class="row" style="margin-top:12px"><button class="btn" data-act="${run ? 'rfocusok' : 'focusok'}" data-id="${d.ath.id}">Applica</button><button class="btn sec" data-act="${run ? 'rfocusno' : 'focusno'}" data-id="${d.ath.id}">Lascia il piano</button></div></div>`;
 }
-async function closeFocusAlerts(aid) { for (const a of await db.select('alerts', { eq: { athlete_id: aid, kind: 'focus', resolved: false } })) await db.update('alerts', { resolved: true }, { id: a.id }); }
-function vTest(d) {
+async function closeFocusAlerts(aid, kind = 'focus') { for (const a of await db.select('alerts', { eq: { athlete_id: aid, kind, resolved: false } })) await db.update('alerts', { resolved: true }, { id: a.id }); }
+function vTest(d) { const sp = sportsOf(d); return (sp.corsa ? vTestRun(d) : '') + (sp.bici ? vTestBike(d) : ''); }
+function vTestRun(d) {
+  const t = sortS(d.ses.filter(s => s.type === 'CTEST' && s.status === 'fatta' && !s.actual?.result)).pop(), A = t?.actual?.auto || {}, r = d.ath.run || {};
+  return `<div class="card f"><h3>Test di corsa</h3>${d.noRunDb ? `<p class="err">${DBUPD}</p>` : ''}${t ? `<p class="small muted">Test del ${ddmm(t.date)}. ${A.rpace ? 'Passo e FC letti in automatico dall\'attività su Intervals.icu: controllali prima di approvare.' : 'Prendi i valori dei 30 minuti dall\'attività su Intervals.icu.'}</p>` : '<p class="small muted">Nessun test in attesa: puoi comunque inserire valori a mano.</p>'}
+  <p class="small muted">Ora: ${pace(r.pace)}${r.lthr ? ` · FC di soglia ${r.lthr}` : ''}</p>
+  <div class="row"><label style="flex:1"><span class="lab">Passo medio 30' (min:sec)</span><input type="text" id="r_pace" inputmode="numbers-and-punctuation" placeholder="4:35" value="${A.rpace ? fmPace(A.rpace) : ''}"></label><label style="flex:1"><span class="lab">FC media ultimi 20'</span><input type="number" id="r_hr" value="${A.rhr || ''}"></label></div>
+  ${A.rhr ? '<p class="small muted" style="margin:4px 0 0">La FC letta è la media di tutti i 30 minuti, di solito 1-3 battiti sotto quella degli ultimi 20: correggila se vuoi.</p>' : ''}
+  <p class="small muted" style="margin:14px 0 0">Oppure un tempo recente in gara. Con almeno due distanze l'app controlla se il punto debole è cambiato.</p>
+  <div class="row">${Object.keys(RDIST).map(k => `<label style="flex:1 1 40%"><span class="lab">${{ '5k': '5 km', '10k': '10 km', mezza: 'Mezza', maratona: 'Maratona' }[k]}</span><input type="text" id="r_t_${k}" value="${r.times?.[k] ? fmTime(r.times[k]) : ''}"></label>`).join('')}</div>
+  <input type="hidden" id="r_sid" value="${t?.id || ''}"><div class="row" style="margin-top:14px"><button class="btn" data-act="calcrun" data-id="${d.ath.id}">Calcola</button></div><div id="r_out"></div></div>`;
+}
+function vTestBike(d) {
   const t = sortS(d.ses.filter(s => s.type === 'TEST' && s.status === 'fatta' && !s.actual?.result)).pop();
   const rpo = d.ath.proto === 'rpo';
   const p1 = t ? d.ses.filter(s => s.type === 'PTEST1' && s.status === 'fatta' && s.date <= t.date && s.date >= addDays(t.date, -7)).pop() : null;
@@ -1809,32 +2268,45 @@ function vTest(d) {
 function vSettings(d) {
   const a = d.ath;
   return `<div class="card f"><h3>Autonomia dell'app</h3>${Object.entries(AUTON).map(([k, l]) => `<label class="row"><input type="radio" name="aut" value="${k}" ${a.autonomy === k ? 'checked' : ''}> <span>${l}</span></label>`).join('')}
-  <label><span class="lab">Protocollo di test</span><select id="s_proto"><option value="c20">20 minuti</option><option value="rpo" ${a.proto === 'rpo' ? 'selected' : ''}>RPO 1'+12'</option></select></label>
-  <div class="row"><label style="flex:1"><span class="lab">FTP</span><input type="number" id="s_ftp" value="${a.ftp || ''}"></label><label style="flex:1"><span class="lab">FC soglia</span><input type="number" id="s_lthr" value="${a.lthr || ''}"></label><label style="flex:1"><span class="lab">Peso</span><input type="number" id="s_kg" step=".5" value="${a.weight || ''}"></label></div>
-  <p class="small muted">Se cambi FTP o FC di soglia, vengono aggiornate anche su Intervals.icu.</p>
+  <label ${sportsOf(d).bici ? '' : 'hidden'}><span class="lab">Protocollo di test in bici</span><select id="s_proto"><option value="c20">20 minuti</option><option value="rpo" ${a.proto === 'rpo' ? 'selected' : ''}>RPO 1'+12'</option></select></label>
+  <div class="row"><label style="flex:1" ${sportsOf(d).bici ? '' : 'hidden'}><span class="lab">FTP</span><input type="number" id="s_ftp" value="${a.ftp || ''}"></label><label style="flex:1" ${sportsOf(d).bici ? '' : 'hidden'}><span class="lab">FC soglia</span><input type="number" id="s_lthr" value="${a.lthr || ''}"></label><label style="flex:1"><span class="lab">Peso</span><input type="number" id="s_kg" step=".5" value="${a.weight || ''}"></label></div>
+  ${sportsOf(d).corsa ? `<div class="row"><label style="flex:1"><span class="lab">Passo di soglia corsa</span><input type="text" id="s_pace" placeholder="4:35" value="${a.run?.pace ? fmPace(a.run.pace) : ''}"></label><label style="flex:1"><span class="lab">FC soglia corsa</span><input type="number" id="s_rlthr" value="${a.run?.lthr || ''}"></label></div>` : ''}
+  <p class="small muted">Se cambi FTP, passo o FC di soglia, vengono aggiornati anche su Intervals.icu.</p>
   <div class="row" style="margin-top:12px"><button class="btn" data-act="savesettings" data-id="${a.id}">Salva</button></div></div>
   ${d.plan ? `<div class="card"><h3>Piano attivo</h3><p class="small muted">Iniziato il ${ddmm(d.plan.start_date)}, finisce il ${ddmm(d.plan.end_date)}.</p><p class="small muted">Chiudi: il piano si ferma e resta nello storico. Elimina: il piano e le sue sedute spariscono, le attività registrate e la FTP restano. In entrambi i casi la seduta già inviata viene tolta da Intervals, Zwift e MyWhoosh.</p><div class="row"><button class="btn sec" data-act="endplan" data-id="${a.id}">Chiudi il piano</button><button class="btn sec" data-act="delplan" data-id="${a.id}" style="border-color:var(--r);color:var(--r)">Elimina piano</button></div></div>` : ''}`;
 }
 
 /* ---------------- nuovo piano: questionario + test → proposta → bozza → attivazione */
+const tplOpts = (sport, v) => `${sport === 'corsa' ? `<option value="csup" ${v === 'csup' ? 'selected' : ''}>Corsa di supporto alla bici</option>` : ''}${Object.entries(TEMPLATES).filter(([, t]) => (t.sport === 'corsa') === (sport === 'corsa')).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t.nome}</option>`).join('')}`;
+/* proposta con la corsa: modelli per sport, peso e sedute dure (modificabili solo dal coach) */
+function multiFields(c) {
+  const both = c.sports.bici > 0, TC = TEMPLATES[c.tplC];
+  return `${both ? `<div class="row"><label style="flex:1"><span class="lab">Corsa, % del tempo</span><input type="number" id="c_wc" min="10" max="90" step="5" value="${Math.round(c.sports.corsa * 100)}"></label><label style="flex:1"><span class="lab">Sedute dure a settimana</span><input type="number" id="c_hard" min="1" max="3" value="${c.maxHard}"></label></div><p class="small muted" style="margin:4px 0 0">Il resto del tempo è in bici: ${Math.round(c.sports.bici * 100)}%.</p>
+  <label><span class="lab">Modello bici</span><select id="c_tplB">${tplOpts('bici', c.tplB)}</select></label>` : ''}
+  <label><span class="lab">Modello corsa</span><select id="c_tplC">${tplOpts('corsa', c.tplC)}</select></label>${TC ? `<p class="small muted">${esc(TC.desc)}</p>` : ''}
+  ${both ? '' : `<label><span class="lab">Sedute dure a settimana</span><input type="number" id="c_hard" min="1" max="3" value="${c.maxHard}"></label>`}
+  <label><span class="lab">Focus nella corsa</span><select id="c_rfocus"><option value="">Nessuno</option>${Object.entries(RFOCN).map(([k, l]) => `<option value="${k}" ${k === c.runFocus ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+}
 function vNewPlan(d) {
   const q = d.ath.questionnaire || {};
   const extra = `<h3 style="margin-top:22px">Test e partenza</h3>
-  <div class="row"><label style="flex:1"><span class="lab">FTP (W)</span><input type="number" id="np_ftp" value="${d.ath.ftp || ''}"></label><label style="flex:1"><span class="lab">Data di inizio</span><input type="date" id="np_start" value="${ui.npStart || addDays(today, 1)}"></label></div>
-  <details style="margin-top:10px"><summary class="small">Profilo di potenza (facoltativo)</summary><div class="row">${[['p5s', '5"'], ['p1m', "1'"], ['p5m', "5'"], ['p20', "20'"], ['p60', "60'"], ['p20f', "20' stanco"]].map(([k, l]) => `<label style="flex:1;min-width:80px"><span class="lab">${l}</span><input type="number" id="np_${k}" value="${d.ath.pp?.[k] || ''}"></label>`).join('')}</div></details>
+  <label><span class="lab">Data di inizio</span><input type="date" id="np_start" value="${ui.npStart || addDays(today, 1)}"></label>
+  <label data-sp="bici entrambe" ${q.sport === 'corsa' ? 'hidden' : ''}><span class="lab">FTP (W)</span><input type="number" id="np_ftp" value="${ui.npFtp || d.ath.ftp || ''}"></label>
+  <div data-sp="corsa entrambe" ${q.sport === 'corsa' || q.sport === 'entrambe' ? '' : 'hidden'}><div class="row"><label style="flex:1"><span class="lab">Passo di soglia (min:sec al km)</span><input type="text" id="np_pace" placeholder="4:35" value="${d.ath.run?.pace ? fmPace(d.ath.run.pace) : ''}"></label><label style="flex:1"><span class="lab">FC di soglia corsa</span><input type="number" id="np_rlthr" value="${d.ath.run?.lthr || ''}"></label></div><p class="small muted" style="margin:4px 0 0">Se il passo manca, l'app lo stima dai tempi recenti. Senza tempi, la prima settimana inizia con il test di 30 minuti.</p>${d.noRunDb ? `<p class="err">${DBUPD}</p>` : ''}</div>
+  <details style="margin-top:10px" data-sp="bici entrambe" ${q.sport === 'corsa' ? 'hidden' : ''}><summary class="small">Profilo di potenza (facoltativo)</summary><div class="row">${[['p5s', '5"'], ['p1m', "1'"], ['p5m', "5'"], ['p20', "20'"], ['p60', "60'"], ['p20f', "20' stanco"]].map(([k, l]) => `<label style="flex:1;min-width:80px"><span class="lab">${l}</span><input type="number" id="np_${k}" value="${d.ath.pp?.[k] || ''}"></label>`).join('')}</div></details>
   <label class="row"><input type="checkbox" id="np_hist" checked> <span>Usa lo storico di Intervals.icu (ore reali, CTL, stop)</span></label>`;
   let h = `<div class="card"><h3>1 · Dati dell'atleta</h3><p class="small muted">Precompilati dal questionario dell'atleta: correggi se serve.</p></div>` + qForm(q, 'propose', extra);
   const c = ui.choice;
   if (c) {
     h += `<div class="card f" id="prop"><h3>2 · Proposta</h3>${c.reasons.map(r => `<div class="msg">${esc(r)}</div>`).join('')}
-    <label><span class="lab">Modello</span><select id="c_tpl">${Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}" ${k === c.template ? 'selected' : ''}>${t.nome}</option>`).join('')}</select></label><p class="small muted">${esc(TEMPLATES[c.template].desc)}</p>
+    ${c.multi ? multiFields(c) : `<label><span class="lab">Modello</span><select id="c_tpl">${tplOpts('bici', c.template)}</select></label><p class="small muted">${esc(TEMPLATES[c.template].desc)}</p>`}
     <div class="row"><label style="flex:1"><span class="lab">Settimane</span><input type="number" id="c_weeks" value="${c.weeks}" min="2" max="24"></label><label style="flex:1"><span class="lab">Ore</span><input type="number" id="c_hours" step=".5" value="${c.hours}"></label><label style="flex:1"><span class="lab">Ritmo</span><select id="c_cycle"><option value="3">3+1</option><option value="2" ${c.cycle === 2 ? 'selected' : ''}>2+1</option></select></label></div>
-    <label><span class="lab">Focus</span><select id="c_focus"><option value="">Nessuno</option>${Object.entries(FOCN).map(([k, l]) => `<option value="${k}" ${k === c.focus ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    ${c.multi && !(c.sports.bici > 0) ? '' : `<label><span class="lab">Focus${c.multi ? ' in bici' : ''}</span><select id="c_focus"><option value="">Nessuno</option>${Object.entries(FOCN).map(([k, l]) => `<option value="${k}" ${k === c.focus ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}
     <div class="row" style="margin-top:14px"><button class="btn" data-act="gendraft" data-id="${d.ath.id}">Genera bozza</button></div></div>`;
   }
   if (ui.plan) {
     const p = ui.plan;
-    h += `<div class="card"><h3>3 · Bozza: ${esc(TEMPLATES[p.template].nome)}, ${p.weeks.length} settimane</h3><p class="small muted">Dal ${ddmm(p.start)} al ${ddmm(p.end)}</p>${p.weeks.map((w, i) => `<div class="day"><div class="d">S${i + 1}<small>${ddmm(w.start)}</small></div><div><b>${esc(w.phase)}</b>${w.rec ? ' · scarico' : ''}<div class="x">${sortS(p.sessions.filter(s => s.week === i)).map(s => `${GG[dow(s.date)]} ${nameOf(s)}${s.type === 'LUNGO' || s.type === 'Z2' ? ' ' + fmMin(s.min) : ''}`).join(' · ')}</div></div></div>`).join('')}
+    h += `<div class="card"><h3>3 · Bozza: ${esc(TEMPLATES[p.template].nome)}, ${p.weeks.length} settimane</h3><p class="small muted">Dal ${ddmm(p.start)} al ${ddmm(p.end)}</p>${p.weeks.map((w, i) => `<div class="day"><div class="d">S${i + 1}<small>${ddmm(w.start)}</small></div><div><b>${esc(w.phase)}</b>${w.rec && !/scarico/i.test(w.phase) ? ' · scarico' : ''}<div class="x">${sortS(p.sessions.filter(s => s.week === i)).map(s => `${GG[dow(s.date)]} ${nameOf(s)}${FREEMIN.has(s.type) && !isRace(s.type) ? ' ' + fmMin(s.min) : ''}`).join(' · ')}${w.runMin ? `<br>Corsa: ${fmMin(w.runMin)}` : ''}</div></div></div>`).join('')}
     <p class="small muted" style="margin-top:10px">Dopo l'attivazione puoi modificare ogni seduta dalla scheda Piano.${d.plan ? ' Il piano attivo attuale verrà archiviato.' : ''}</p><div class="row"><button class="btn" data-act="activate" data-id="${d.ath.id}">Attiva piano</button><button class="btn sec" data-act="discard">Scarta</button></div></div>`;
   }
   return h;
@@ -1865,7 +2337,7 @@ document.addEventListener('click', async e => {
   if (D.rpe) { const [id, v] = D.rpe.split(':'); const [s] = await db.select('sessions', { eq: { id } }); await busy(() => db.update('sessions', { actual: { ...s.actual, rpe: +v, load: rpeLoad(s.actual?.min || 60, +v), needRpe: false } }, { id }), 'Salvato'); return render(); }
   if (D.sesave) {
     const [s] = await db.select('sessions', { eq: { id: D.sesave } }); const p = { type: $('e_type').value, date: $('e_date').value, min: +$('e_min').value || s.min, step: +$('e_step').value || 0, slot: $('e_slot').value, variant: $('e_var').value, status: $('e_status').value, coach_note: $('e_note').value || null, updated_at: new Date().toISOString() };
-    const ns = { ...s, ...p }; p.min = BIKE.has(p.type) && !['Z2', 'LUNGO', 'GARA'].includes(p.type) ? minutesOf(ns) : p.min; p.tss = tssOf({ ...ns, min: p.min }); p.flags = { ...(s.flags || {}), edited: true };
+    const [pl] = await db.select('plans', { eq: { id: s.plan_id } }), ns = finishSes({ ...s, ...p, flags: { ...(s.flags || {}), edited: true } }, pl); p.min = ns.min; p.tss = ns.tss; p.step = ns.step; p.flags = ns.flags;
     await busy(() => db.update('sessions', p, { id: s.id }), 'Seduta aggiornata'); ui.edit = null;
     if (s.date === today || p.date === today) await busy(() => fn('push', { athlete_id: s.athlete_id }));
     return render();
@@ -1873,7 +2345,7 @@ document.addEventListener('click', async e => {
   if (D.sesdel) { const [s] = await db.select('sessions', { eq: { id: D.sesdel } }); await busy(() => db.update('sessions', { status: 'annullata', note: 'Tolta dal coach' }, { id: s.id }), 'Seduta tolta'); ui.edit = null; if (s.date === today) await busy(() => fn('push', { athlete_id: s.athlete_id })); return render(); }
   if (D.addsave) {
     const d = await loadAthlete(ui.aid); const s = { plan_id: d.plan.id, athlete_id: ui.aid, date: D.addsave, slot: $('n_slot').value, type: $('n_type').value, step: +$('n_step').value || 0, rec: false, min: +$('n_min').value || 60, env: 'rulli', proto: d.ath.proto, flags: { edited: true }, variant: 'normale', status: 'prevista' };
-    if (BIKE.has(s.type) && !['Z2', 'LUNGO', 'GARA'].includes(s.type)) s.min = minutesOf(s); s.tss = tssOf(s);
+    finishSes(s, d.plan);
     await busy(() => db.insert('sessions', [s]), 'Seduta aggiunta'); ui.edit = null; if (s.date === today) await busy(() => fn('push', { athlete_id: ui.aid })); return render();
   }
   const act = D.act; if (!act) return;
@@ -1890,7 +2362,7 @@ document.addEventListener('click', async e => {
     join: async () => { const n = await db.rpc('join_coach', { code: $('inv').value }); toast('Collegato al coach ' + (n || '')); },
     connect: async () => { const r = await fn('connect', { intervals_id: $('iid').value, api_key: $('ikey').value }); toast('Intervals.icu collegato' + (r.name ? ': ' + r.name : '')); },
     disconnect: async () => { if (confirm('Scollegare Intervals.icu? Il piano smette di adattarsi.')) await fn('disconnect'); },
-    saveq: async () => { await db.update('athletes', { questionnaire: readQ() }, { id: me }); toast('Questionario salvato'); },
+    saveq: async () => { const err = checkQ(readQ()); if (err) { toast(err); return 'keep'; } await db.update('athletes', { questionnaire: readQ() }, { id: me }); toast('Questionario salvato'); },
     savename: async () => { await db.update('profiles', { name: $('p_name').value }, { id: me }); prof.name = $('p_name').value; toast('Salvato'); },
     sync: async () => { const r = await fn('sync', { athlete_id: D.id, force: true }); toast(r.decision ? `Aggiornato: ${SEMN[r.decision.sem]}` : 'Aggiornato'); },
     ill: async () => { ui.ill = !ui.ill; },
@@ -1904,6 +2376,8 @@ document.addEventListener('click', async e => {
       await db.update('athletes', { autonomy: aut, proto: $('s_proto').value, weight: +$('s_kg').value || null }, { id: D.id });
       const f = +$('s_ftp').value, l = +$('s_lthr').value || null;
       if (f && (f !== a.ftp || l !== a.lthr)) { const r = await fn('ftp', { athlete_id: D.id, ftp: f, lthr: l, date: today, source: 'manuale' }); if (r.warning) toast(r.warning); }
+      if ($('s_pace')) { const v = $('s_pace').value.trim(), np = parsePace(v), nl = +$('s_rlthr').value || null; if (v && !np) { toast('Passo non valido: usa minuti:secondi'); return 'keep'; }
+        if (np && (np !== a.run?.pace || nl !== (a.run?.lthr || null))) { const r = await fn('run', { athlete_id: D.id, pace: np, lthr: nl, date: today, source: 'manuale' }); if (r.warning) toast(r.warning); } }
       toast('Impostazioni salvate');
     },
     endplan: async () => { if (!confirm('Chiudere il piano attivo? Resterà nello storico.')) return; const r = await fn('endplan', { athlete_id: D.id }); toast(r.warning || 'Piano chiuso'); },
@@ -1932,21 +2406,62 @@ document.addEventListener('click', async e => {
       await db.update('plans', { focus: p.best, params: { ...(d.plan.params || {}), focusSkip: p.key, focusLog: [...(d.plan.params?.focusLog || []), { date: today, from: p.cur, to: p.best }] } }, { id: d.plan.id });
       await closeFocusAlerts(D.id); ui.sub = 'piano'; toast(p.changes.length ? `Piano aggiornato: ${p.changes.length} sedute cambiate` : 'Focus aggiornato');
     },
+    rfocusok: async () => {
+      const d = await loadAthlete(D.id), p = rpropOf(d); if (!p) return;
+      for (const c of p.changes) await db.update('sessions', { ...c.patch, updated_at: new Date().toISOString() }, { id: c.id });
+      await db.update('plans', { params: { ...(d.plan.params || {}), runFocus: p.best, runFocusLog: [...(d.plan.params?.runFocusLog || []), { date: today, from: p.cur, to: p.best }] } }, { id: d.plan.id });
+      await closeFocusAlerts(D.id, 'focus-corsa'); ui.sub = 'piano'; toast(p.changes.length ? `Piano aggiornato: ${p.changes.length} corse cambiate` : 'Focus aggiornato');
+    },
+    rfocusno: async () => {
+      const d = await loadAthlete(D.id), p = rpropOf(d); if (!p) return;
+      await db.update('plans', { params: { ...(d.plan.params || {}), runFocusSkip: p.key } }, { id: d.plan.id }); await closeFocusAlerts(D.id, 'focus-corsa'); toast('Il piano resta com\'è fino ai prossimi tempi');
+    },
+    calcrun: async () => {
+      const p = parsePace($('r_pace').value), hr = +$('r_hr').value || null, times = {};
+      for (const k in RDIST) { const v = $('r_t_' + k).value.trim(); if (!v) continue; const t = parseTime(v); if (!t) { toast('Tempo non valido: ' + v); return 'keep'; } times[k] = t; }
+      if ($('r_pace').value.trim() && !p) { toast('Passo non valido: usa minuti:secondi, per esempio 4:35'); return 'keep'; }
+      const [a] = await db.select('athletes', { eq: { id: D.id } }), old = a.run || {}, changed = Object.keys(times).some(k => times[k] !== old.times?.[k]), np = p || (changed ? paceFromTimes(times) : null);
+      if (!np) { toast('Inserisci il passo dei 30 minuti oppure un tempo nuovo'); return 'keep'; }
+      const src = p ? 'dal test' : 'stimato dal tempo di gara', jump = old.pace ? (old.pace / np - 1) * 100 : 0;
+      $('r_out').innerHTML = `<div class="msg">Nuovo passo di soglia <b>${pace(np)}</b>, ${src} (prima ${pace(old.pace)})${hr ? ` · FC di soglia <b>${hr}</b>` : ''}</div>${Math.abs(jump) > 8 ? '<p class="small warn">Cambia più dell\'8%: controlla il valore prima di approvare.</p>' : ''}<button class="btn" id="r_ok">Approva e aggiorna</button>`;
+      $('r_ok').onclick = async () => { const sid = $('r_sid').value || null;
+        const res = await busy(() => fn('run', { athlete_id: D.id, pace: np, lthr: hr, times: changed ? times : null, date: today, source: p ? 'test' : 'tempi', session_id: sid })); if (!res) return;
+        if (changed) { await closeFocusAlerts(D.id, 'focus-corsa'); const pr = rpropOf(await loadAthlete(D.id)); if (pr) await db.upsert('alerts', [{ athlete_id: D.id, date: today, kind: 'focus-corsa', level: 'medio', text: `Corsa, il punto debole è cambiato. Prima: ${rfocN(pr.cur)}. Ora: ${rfocN(pr.best)}. Guarda la proposta di modifica del piano.`, resolved: false }], 'athlete_id,date,kind'); }
+        toast(res.warning || 'Passo di soglia aggiornato: le prossime corse usano i nuovi ritmi'); render(); };
+      return 'keep';
+    },
     focusno: async () => {
       const d = await loadAthlete(D.id), p = propOf(d); if (!p) return;
       await db.update('plans', { params: { ...(d.plan.params || {}), focusSkip: p.key } }, { id: d.plan.id }); await closeFocusAlerts(D.id); toast('Il piano resta com\'è fino al prossimo test di profilo');
     },
     propose: async () => {
-      const q = readQ(); const [a] = await db.select('athletes', { eq: { id: ui.aid } });
+      const q = readQ(), err = checkQ(q); if (err) { toast(err); return 'keep'; }
+      const run = q.sport !== 'bici'; if (run && $('np_pace').value.trim() && !parsePace($('np_pace').value)) { toast('Passo non valido: usa minuti:secondi, per esempio 4:35'); return 'keep'; }
+      if (run && (await loadAthlete(ui.aid)).noRunDb) { toast(DBUPD); return 'keep'; }
+      const [a] = await db.select('athletes', { eq: { id: ui.aid } });
       await db.update('athletes', { questionnaire: { ...(a.questionnaire || {}), ...q } }, { id: ui.aid });
       const pp = {}; ['p5s', 'p1m', 'p5m', 'p20', 'p60', 'p20f'].forEach(k => { const x = +$('np_' + k).value; if (x) pp[k] = x; });
       if (q.kg) pp.kg = q.kg;
       ui.npStart = $('np_start').value; ui.npFtp = +$('np_ftp').value || null; ui.npPP = Object.keys(pp).length > 1 ? pp : null;
       let hist = null; if ($('np_hist').checked) { try { hist = await fn('history', { athlete_id: ui.aid }); if (!hist || hist.daysSinceLast == null) hist = null; } catch (err) { toast('Storico non disponibile: ' + err.message); } }
-      ui.q2 = q; ui.choice = chooseTemplate(q, { ftp: ui.npFtp, pp: ui.npPP }, hist, ui.npStart); ui.plan = null;
+      ui.q2 = q; ui.plan = null; ui.npRun = null;
+      if (run) {
+        const times = secTimes(q), typed = parsePace($('np_pace').value), est = typed ? null : paceFromTimes(times);
+        ui.npRun = { pace: typed || est, lthr: +$('np_rlthr').value || null, times: Object.keys(times).length ? times : null };
+        ui.choice = chooseMulti(q, { ftp: ui.npFtp, pp: ui.npPP, run: ui.npRun }, hist, ui.npStart);
+        if (est) ui.choice.reasons.push(`Passo di soglia stimato dai tempi recenti: ${pace(est)}.`);
+      } else ui.choice = chooseTemplate(q, { ftp: ui.npFtp, pp: ui.npPP }, hist, ui.npStart);
       setTimeout(() => $('prop')?.scrollIntoView({ behavior: 'smooth' }), 50);
     },
     gendraft: async () => {
+      if (ui.choice.multi) {
+        const o = ui.choice, both = o.sports.bici > 0, wc = both ? Math.max(.1, Math.min(.9, (+$('c_wc').value || 50) / 100)) : 1, tplC = $('c_tplC').value, tplB = both ? $('c_tplB').value : null;
+        const c = { ...o, sports: { bici: +(1 - wc).toFixed(2), corsa: wc }, tplB, tplC, template: o.template === o.tplB || tplC === 'csup' ? tplB : tplC, maxHard: Math.max(1, Math.min(3, +$('c_hard').value || 1)), runFocus: $('c_rfocus').value || null, weeks: +$('c_weeks').value, hours: +$('c_hours').value, cycle: +$('c_cycle').value, focus: $('c_focus')?.value || null };
+        if (!TEMPLATES[c.template]) { toast('Senza bici il modello "corsa di supporto" non è adatto: scegline un altro'); return 'keep'; }
+        if (both && wc !== o.sports.corsa) c.reasons = o.reasons.map(r => /% di corsa/.test(r) ? `Peso scelto dal coach: ${Math.round((1 - wc) * 100)}% del tempo in bici, ${Math.round(wc * 100)}% di corsa.` : r);
+        ui.choice = c; const [a] = await db.select('athletes', { eq: { id: ui.aid } });
+        ui.plan = generateMulti({ ...ui.q2, start: ui.npStart, ftp: ui.npFtp || a.ftp, proto: a.proto, run: ui.npRun }, c); return;
+      }
       const c = { ...ui.choice, template: $('c_tpl').value, weeks: +$('c_weeks').value, hours: +$('c_hours').value, cycle: +$('c_cycle').value, focus: $('c_focus').value || null };
       ui.choice = c; const [a] = await db.select('athletes', { eq: { id: ui.aid } });
       ui.plan = generatePlan({ ...ui.q2, start: ui.npStart, ftp: ui.npFtp || a.ftp, proto: a.proto }, c);
@@ -1956,10 +2471,11 @@ document.addEventListener('click', async e => {
       const aid = D.id, p = ui.plan, c = ui.choice; if (!p) return;
       await db.update('plans', { status: 'archiviato' }, { athlete_id: aid, status: 'attivo' });
       const [pl] = await db.insert('plans', [{ athlete_id: aid, template: p.template, focus: p.focus, cycle: p.cycle, start_date: p.start, end_date: p.end, params: { q: ui.q2, choice: c }, weeks: p.weeks, reasons: c.reasons, status: 'attivo', created_by: me }]);
-      await db.insert('sessions', p.sessions.map(s => ({ plan_id: pl.id, athlete_id: aid, date: s.date, slot: s.slot, type: s.type, week: s.week, step: s.step, rec: !!s.rec, min: s.min, tss: s.tss, env: s.env || null, proto: s.proto, flags: s.flags || {}, variant: 'normale', status: 'prevista' })));
+      await db.insert('sessions', p.sessions.map(s => ({ plan_id: pl.id, athlete_id: aid, date: s.date, slot: s.slot, type: s.type, week: s.week, step: s.step, rec: !!s.rec, min: s.min, tss: s.tss, env: s.env || null, proto: s.proto || null, flags: s.flags || {}, variant: 'normale', status: 'prevista' })));
       const [a] = await db.select('athletes', { eq: { id: aid } });
       if (ui.npFtp && ui.npFtp !== a.ftp) await fn('ftp', { athlete_id: aid, ftp: ui.npFtp, date: today, source: 'piano' }).catch(() => null);
       if (ui.npPP) await db.update('athletes', { pp: ui.npPP }, { id: aid });
+      if (c.multi && ui.npRun && (ui.npRun.pace || ui.npRun.times)) { const same = a.run?.pace === ui.npRun.pace && (a.run?.lthr || null) === ui.npRun.lthr; await fn('run', { athlete_id: aid, pace: same ? null : ui.npRun.pace, lthr: same ? null : ui.npRun.lthr, times: ui.npRun.times, date: today, source: 'piano' }).then(r => r.warning && toast(r.warning)).catch(e => toast('Passo non salvato: ' + e.message)); }
       await fn('push', { athlete_id: aid }).catch(() => null);
       ui.plan = null; ui.choice = null; ui.sub = 'piano'; toast('Piano attivato');
     }
@@ -1973,7 +2489,7 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'q_goal' && $('q_race')) $('q_race').hidden = t.value !== 'gara';
+  if (['q_goal', 'q_sport', 'q_raceType'].includes(t.id)) syncQ();
   if (t.classList?.contains('o_sport')) { const r = t.closest('.orow'); r.querySelector('.o_lvl').value = SPORTS.find(x => x[0] === t.value)?.[2] || 'medio'; }
 });
 
