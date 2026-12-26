@@ -222,9 +222,9 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 const APP_DATE = '26/12/2026';
-const SERVER_VERSION = '2.2.0';
+const SERVER_VERSION = '2.2.1';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
@@ -449,7 +449,7 @@ function workout(s, ftp = 250) {
     case 'OPEN': return [st(10, 50, 60), rep(3, [st(8, 60, 70), st(1, 110, 120), st(3, 50, 55)]), st(5, 50, 55)];
     case 'TEST':
       if (red) return [st(60, 56, 65, 'Z2, test rimandato')];
-      if (s.proto === 'rpo') { const p100 = Math.round(100 / ftp * 100); return [st(10, 50, 60), st(5, 65, 70), st(1, 140, 160, '1 minuto a tutta'), st(20, p100, p100, 'a 100 W'), st(12, 100, 108, '12 minuti a tutta'), CD()]; }
+      if (s.proto === 'rpo') { const p100 = Math.round(100 / (ftp || 250) * 100); return [st(10, 50, 60), st(5, 65, 70), st(1, 140, 160, '1 minuto a tutta'), st(20, p100, p100, 'a 100 W', { w: ftp ? 0 : 100 }), st(12, 100, 108, '12 minuti a tutta'), CD()]; }
       return [st(10, 50, 60), st(3, 60, 70), rep(3, [st(1, 105, 115), st(2, 50, 55)]), st(5, 50, 55), st(20, 100, 105, '20 minuti a tutta'), CD()];
     case 'PTEST1': {
       if (red) return [st(60, 56, 65, 'Z2, test rimandato')];
@@ -511,7 +511,7 @@ function describe(s, ftp, lthr, run) {
   if (s.type === 'GARA') return 'Giorno della gara. Colazione 3 ore prima, riscaldamento breve, partenza regolare. Buona gara!';
   const W = (lo, hi) => ftp ? (lo === hi ? `${Math.round(ftp * lo / 100)} W` : `${Math.round(ftp * lo / 100)}-${Math.round(ftp * hi / 100)} W`) : `${lo}-${hi}% FTP`;
   const H = (lo, hi) => { const h = lthr && hrPct(lo, hi); return h ? ` · FC ${Math.round(lthr * h[0] / 100)}-${Math.round(lthr * h[1] / 100)}` : ''; };
-  const one = (x, main) => x.txt && /tutta/.test(x.txt) ? x.txt : `${fm(x.d / 60)} a ${W(x.lo, x.hi)}${main || x.d >= 1200 ? H(x.lo, x.hi) : ''}${x.rpm ? ` a ${x.rpm} rpm` : ''}${x.txt && !x.wu && !x.cd && x.txt !== 'rec' ? ` (${x.txt})` : ''}`;
+  const one = (x, main) => x.w ? `${fm(x.d / 60)} a ${x.w} W` : x.txt && /tutta/.test(x.txt) ? x.txt : `${fm(x.d / 60)} a ${W(x.lo, x.hi)}${main || x.d >= 1200 ? H(x.lo, x.hi) : ''}${x.rpm ? ` a ${x.rpm} rpm` : ''}${x.txt && !x.wu && !x.cd && x.txt !== 'rec' ? ` (${x.txt})` : ''}`;
   const its = workout(s, ftp); const parts = [];
   for (const it of its) {
     if (it.hid || it.act) { if (it.act) parts[parts.length - 1] = `risc. ${fm(its[0].d / 60 + 5)} con 3 allunghi`; continue; }
@@ -583,7 +583,7 @@ function toIntervals(s, ftp) {
     /* "testo secondi^testo <!> durata bersaglio". freeride spegne l'ERG su Zwift e MyWhoosh */
     const L = bikeSteps(s, ftp);
     return L.map((x, i) => {
-      const c = cuesOf(x, L[i + 1]), t0 = c[0]?.[0] === 0 ? c.shift()[1] : c.length ? 'Pedala regolare' : '', tgt = x.free ? 'freeride' : `${x.ramp ? 'ramp ' : ''}${x.lo === x.hi ? x.lo : x.down ? `${x.hi}-${x.lo}` : `${x.lo}-${x.hi}`}%${x.rpm ? ` ${x.rpm}rpm` : ''}`;
+      const c = cuesOf(x, L[i + 1]), t0 = c[0]?.[0] === 0 ? c.shift()[1] : c.length ? 'Pedala regolare' : '', tgt = x.free ? 'freeride' : x.w ? `${x.w}w` : `${x.ramp ? 'ramp ' : ''}${x.lo === x.hi ? x.lo : x.down ? `${x.hi}-${x.lo}` : `${x.lo}-${x.hi}`}%${x.rpm ? ` ${x.rpm}rpm` : ''}`;
       const txt = c.length ? `${t0} ${c.map(([t, m]) => `${Math.round(t)}^${m}`).join(' ')} <!> ` : t0 ? (/\d/.test(t0) ? `${t0} <!> ` : `${t0} `) : '';
       return `- ${txt}${dur(x.d)} ${tgt}`;
     }).join('\n');
@@ -1901,6 +1901,14 @@ const planSports = pl => pl?.params?.choice?.sports || (pl ? { bici: 1, corsa: 0
 const sportsOf = d => { const p = planSports(d.plan), q = d.ath.questionnaire?.sport; return p ? { bici: p.bici > 0, corsa: p.corsa > 0 } : { bici: q !== 'corsa', corsa: q === 'corsa' || q === 'entrambe' }; };
 const pace = x => x ? fmPace(x) + ' /km' : '–';
 const thrTxt = (a, sp) => [sp.bici ? `FTP ${a.ftp || '–'}` : '', sp.corsa ? `soglia corsa ${pace(a.run?.pace)}` : ''].filter(Boolean).join(' · ');
+/* toglie una FTP sbagliata, anche dallo storico (solo l'ultima riga con quel valore) */
+async function clearFtp(a) {
+  await db.update('athletes', { ftp: null }, { id: a.id });
+  const h = (await db.select('ftp_history', { eq: { athlete_id: a.id } })).filter(x => x.ftp === a.ftp && ['piano', 'manuale'].includes(x.source)).sort((x, y) => String(x.created_at || x.date).localeCompare(String(y.created_at || y.date))).pop();
+  if (h?.id != null) await db.remove('ftp_history', { id: h.id });
+}
+/* i valori scritti nella creazione del piano valgono solo per quell'atleta */
+function resetNp() { ui.npAid = ui.npStart = ui.npFtp = ui.npPP = ui.npRun = ui.q2 = ui.choice = ui.plan = null; }
 const DBUPD = 'Manca l\'aggiornamento del database per la corsa: esegui il file aggiornamento_2.0.sql nel SQL Editor di Supabase.';
 const sortS = l => l.sort((a, b) => a.date.localeCompare(b.date) || 'MPS'.indexOf(a.slot) - 'MPS'.indexOf(b.slot));
 
@@ -2374,6 +2382,7 @@ async function vAthletes() {
   return h;
 }
 async function vCoachAthlete(aid) {
+  if (ui.npAid && ui.npAid !== aid) resetNp();
   const d = await loadAthlete(aid);
   const subs = [['oggi', 'Oggi'], ['dati', 'Dati'], ['att', 'Attività'], ['piano', 'Piano'], ['nuovo', 'Nuovo piano'], ['test', 'Test'], ['prog', 'Progressi'], ['imp', 'Impostazioni']];
   let h = `<button class="back" data-back="1">‹ Atleti</button><h2 style="font-size:32px">${esc(d.p.name || d.p.email)}</h2><p class="small muted" style="margin:4px 0 12px">${d.plan ? esc(TEMPLATES[d.plan.template]?.nome) : 'Nessun piano attivo'} · ${thrTxt(d.ath, sportsOf(d))} · ${AUTON[d.ath.autonomy]}</p>
@@ -2484,7 +2493,7 @@ function vNewPlan(d) {
   const q = d.ath.questionnaire || {};
   const extra = `<h3 style="margin-top:22px">Test e partenza</h3>
   <label><span class="lab">Data di inizio</span><input type="date" id="np_start" value="${ui.npStart || addDays(today, 1)}"></label>
-  <label data-sp="bici entrambe" ${q.sport === 'corsa' ? 'hidden' : ''}><span class="lab">FTP (W)</span><input type="number" id="np_ftp" value="${ui.npFtp || d.ath.ftp || ''}"></label>
+  <label data-sp="bici entrambe" ${q.sport === 'corsa' ? 'hidden' : ''}><span class="lab">FTP (W)</span><input type="number" id="np_ftp" value="${(ui.npAid === d.ath.id ? ui.npFtp : d.ath.ftp) || ''}" placeholder="vuoto se non la sai"></label>
   <div data-sp="corsa entrambe" ${q.sport === 'corsa' || q.sport === 'entrambe' ? '' : 'hidden'}><div class="row"><label style="flex:1"><span class="lab">Passo di soglia (min:sec al km)</span><input type="text" id="np_pace" placeholder="4:35" value="${d.ath.run?.pace ? fmPace(d.ath.run.pace) : ''}"></label><label style="flex:1"><span class="lab">FC di soglia corsa</span><input type="number" id="np_rlthr" value="${d.ath.run?.lthr || ''}"></label></div><p class="small muted" style="margin:4px 0 0">Se il passo manca, l'app lo stima dai tempi recenti. Senza tempi, la prima settimana inizia con il test di 30 minuti.</p>${d.noRunDb ? `<p class="err">${DBUPD}</p>` : ''}</div>
   <details style="margin-top:10px" data-sp="bici entrambe" ${q.sport === 'corsa' ? 'hidden' : ''}><summary class="small">Profilo di potenza (facoltativo)</summary><div class="row">${[['p5s', '5"'], ['p1m', "1'"], ['p5m', "5'"], ['p20', "20'"], ['p60', "60'"], ['p20f', "20' stanco"]].map(([k, l]) => `<label style="flex:1;min-width:80px"><span class="lab">${l}</span><input type="number" id="np_${k}" value="${d.ath.pp?.[k] || ''}"></label>`).join('')}</div></details>
   <label class="row"><input type="checkbox" id="np_hist" checked> <span>Usa lo storico di Intervals.icu (ore reali, CTL, stop)</span></label>`;
@@ -2567,11 +2576,17 @@ document.addEventListener('click', async e => {
     savesettings: async () => {
       const [a] = await db.select('athletes', { eq: { id: D.id } }); const aut = document.querySelector('input[name=aut]:checked')?.value || a.autonomy;
       await db.update('athletes', { autonomy: aut, proto: $('s_proto').value, weight: +$('s_kg').value || null }, { id: D.id });
-      const f = +$('s_ftp').value, l = +$('s_lthr').value || null;
-      if (f && (f !== a.ftp || l !== a.lthr)) { const r = await fn('ftp', { athlete_id: D.id, ftp: f, lthr: l, date: today, source: 'manuale' }); if (r.warning) toast(r.warning); }
+      const f = +$('s_ftp').value, l = +$('s_lthr').value || null; let note = 'Impostazioni salvate';
+      if (!f && a.ftp && sportsOf({ plan: (await db.select('plans', { eq: { athlete_id: D.id, status: 'attivo' } }))[0], ath: a }).bici) {
+        if (!confirm(`Togliere la FTP di ${a.ftp} W? I bersagli saranno in percentuale fino al prossimo test.`)) return 'keep';
+        await clearFtp(a); note = 'FTP tolta. Controlla anche quella su Intervals.icu dell\'atleta: lì non si svuota da sola';
+      }
+      if (!l && a.lthr) await db.update('athletes', { lthr: null }, { id: D.id });
+      if (f && (f !== a.ftp || l !== a.lthr)) { const r = await fn('ftp', { athlete_id: D.id, ftp: f, lthr: l, date: today, source: 'manuale' }); if (r.warning) note = r.warning; }
       if ($('s_pace')) { const v = $('s_pace').value.trim(), np = parsePace(v), nl = +$('s_rlthr').value || null; if (v && !np) { toast('Passo non valido: usa minuti:secondi'); return 'keep'; }
-        if (np && (np !== a.run?.pace || nl !== (a.run?.lthr || null))) { const r = await fn('run', { athlete_id: D.id, pace: np, lthr: nl, date: today, source: 'manuale' }); if (r.warning) toast(r.warning); } }
-      toast('Impostazioni salvate');
+        if (np && (np !== a.run?.pace || nl !== (a.run?.lthr || null))) { const r = await fn('run', { athlete_id: D.id, pace: np, lthr: nl, date: today, source: 'manuale' }); if (r.warning) note = r.warning; }
+        if (!v && a.run?.pace) { const { pace: _p, ...rest } = a.run; await db.update('athletes', { run: { ...rest, lthr: nl } }, { id: D.id }); } }
+      toast(note);
     },
     endplan: async () => { if (!confirm('Chiudere il piano attivo? Resterà nello storico.')) return; const r = await fn('endplan', { athlete_id: D.id }); toast(r.warning || 'Piano chiuso'); },
     delplan: async () => { if (!confirm('Eliminare il piano e tutte le sue sedute? Non si può annullare. Attività registrate e FTP restano.')) return; const r = await fn('endplan', { athlete_id: D.id, delete: true }); toast(r.warning || 'Piano eliminato'); },
@@ -2635,7 +2650,7 @@ document.addEventListener('click', async e => {
       await db.update('athletes', { questionnaire: { ...(a.questionnaire || {}), ...q } }, { id: ui.aid });
       const pp = {}; ['p5s', 'p1m', 'p5m', 'p20', 'p60', 'p20f'].forEach(k => { const x = +$('np_' + k).value; if (x) pp[k] = x; });
       if (q.kg) pp.kg = q.kg;
-      ui.npStart = $('np_start').value; ui.npFtp = +$('np_ftp').value || null; ui.npPP = Object.keys(pp).length > 1 ? pp : null;
+      ui.npAid = ui.aid; ui.npStart = $('np_start').value; ui.npFtp = +$('np_ftp').value || null; ui.npPP = Object.keys(pp).length > 1 ? pp : null;
       let hist = null; if ($('np_hist').checked) { try { hist = await fn('history', { athlete_id: ui.aid }); if (!hist || hist.daysSinceLast == null) hist = null; } catch (err) { toast('Storico non disponibile: ' + err.message); } }
       ui.q2 = q; ui.plan = null; ui.npRun = null;
       if (run) {
@@ -2658,11 +2673,11 @@ document.addEventListener('click', async e => {
         if (!TEMPLATES[c.template]) { toast('Senza bici il modello "corsa di supporto" non è adatto: scegline un altro'); return 'keep'; }
         if (both && wc !== o.sports.corsa) c.reasons = o.reasons.map(r => /% di corsa/.test(r) ? `Peso scelto dal coach: ${Math.round((1 - wc) * 100)}% del tempo in bici, ${Math.round(wc * 100)}% di corsa.` : r);
         ui.choice = c; const [a] = await db.select('athletes', { eq: { id: ui.aid } });
-        ui.plan = generateMulti({ ...ui.q2, start: ui.npStart, ftp: ui.npFtp || a.ftp, proto: a.proto, run: ui.npRun }, c); return;
+        ui.plan = generateMulti({ ...ui.q2, start: ui.npStart, ftp: ui.npFtp, proto: a.proto, run: ui.npRun }, c); return;
       }
       const c = { ...ui.choice, template: $('c_tpl').value, weeks: +$('c_weeks').value, hours: +$('c_hours').value, cycle: +$('c_cycle').value, focus: $('c_focus').value || null };
       ui.choice = c; const [a] = await db.select('athletes', { eq: { id: ui.aid } });
-      ui.plan = generatePlan({ ...ui.q2, start: ui.npStart, ftp: ui.npFtp || a.ftp, proto: a.proto }, c);
+      ui.plan = generatePlan({ ...ui.q2, start: ui.npStart, ftp: ui.npFtp, proto: a.proto }, c);
     },
     discard: async () => { ui.plan = null; ui.choice = null; },
     activate: async () => {
@@ -2671,11 +2686,12 @@ document.addEventListener('click', async e => {
       const [pl] = await db.insert('plans', [{ athlete_id: aid, template: p.template, focus: p.focus, cycle: p.cycle, start_date: p.start, end_date: p.end, params: { q: ui.q2, choice: c }, weeks: p.weeks, reasons: c.reasons, status: 'attivo', created_by: me }]);
       await db.insert('sessions', p.sessions.map(s => ({ plan_id: pl.id, athlete_id: aid, date: s.date, slot: s.slot, type: s.type, week: s.week, step: s.step, rec: !!s.rec, min: s.min, tss: s.tss, env: s.env || null, proto: s.proto || null, flags: s.flags || {}, variant: 'normale', status: 'prevista' })));
       const [a] = await db.select('athletes', { eq: { id: aid } });
+      if (!ui.npFtp && a.ftp && ui.q2.sport !== 'corsa') await clearFtp(a);
       if (ui.npFtp && ui.npFtp !== a.ftp) await fn('ftp', { athlete_id: aid, ftp: ui.npFtp, date: today, source: 'piano' }).catch(() => null);
       if (ui.npPP) await db.update('athletes', { pp: ui.npPP }, { id: aid });
       if (c.multi && ui.npRun && (ui.npRun.pace || ui.npRun.times)) { const same = a.run?.pace === ui.npRun.pace && (a.run?.lthr || null) === ui.npRun.lthr; await fn('run', { athlete_id: aid, pace: same ? null : ui.npRun.pace, lthr: same ? null : ui.npRun.lthr, times: ui.npRun.times, date: today, source: 'piano' }).then(r => r.warning && toast(r.warning)).catch(e => toast('Passo non salvato: ' + e.message)); }
       await fn('push', { athlete_id: aid }).catch(() => null);
-      ui.plan = null; ui.choice = null; ui.sub = 'piano'; toast('Piano attivato');
+      resetNp(); ui.sub = 'piano'; toast('Piano attivato');
     }
   };
   if (!A[act]) return;
