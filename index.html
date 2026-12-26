@@ -225,9 +225,9 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '2.4.2';
-const APP_DATE = '26/12/2026';
-const SERVER_VERSION = '2.4.2';
+const APP_VERSION = '2.4.3';
+const APP_DATE = '27/12/2026';
+const SERVER_VERSION = '2.4.3';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
@@ -908,6 +908,7 @@ function bestLong(days, other) { if (!days.length) return null; const g = d => o
 function rebuildPlan(plan, sessions, o) {
   const run = o.sport === 'corsa', from = o.from, m0 = mondayOf(from), q0 = plan.params?.q || {}, ch0 = plan.params?.choice || {}, R = [], race = o.race, NG = a => a.map(d => GGF[d].toLowerCase()).join(', ');
   const others = othersOf({ others: o.others }).filter(x => !sameSport(x, o.sport)), minM = o.curMin || 0;
+  if (o.same) return besidePlan(plan, sessions, o, others);
   let oldD = ((run ? q0.days : q0.runDays) || []).map(Number), oldL = run ? q0.long : q0.runLong; const lost = [];
   for (const d of oldD.slice()) if (o.days.includes(d) && !o.dbl.includes(d)) { oldD = oldD.filter(x => x !== d); lost.push(d); }
   const busy = () => new Set([...o.days, ...oldD, ...others.flatMap(x => x.days)]);
@@ -917,7 +918,7 @@ function rebuildPlan(plan, sessions, o) {
   const q = { ...q0, sport: 'entrambe', main: o.sport, goal: 'gara', raceType: race.type, event: race.event, raceH: race.h || null, hours: tot, others, double: o.dbl, varied: o.varied, maxWk: o.maxWk, maxWe: o.maxWe,
     ...(run ? { days: oldD, long: oldL, runDays: o.days, runLong: o.long, runExp: o.level === 'facile' ? NOVICE : o.exp, runInj: o.inj, runKm: Math.round(minM / ((o.thr || 330) * 1.25 / 60)) } : { runDays: oldD, runLong: oldL, days: o.days, long: o.long, exp: o.level === 'facile' ? NOVICE : o.exp }), stopWeeks: 0, cycle: q0.cycle };
   const c = chooseMulti(q, { run: { pace: o.thr }, ftp: 1 }, null, from), oldT = run ? (TEMPLATES[ch0.tplB] ? ch0.tplB : TEMPLATES[plan.template]?.sport === 'corsa' ? c.tplB : plan.template) : null;
-  c.hours = tot; c.sports = { bici: +(1 - wc).toFixed(2), corsa: +wc.toFixed(2) }; if (run && oldT && !['rientro'].includes(oldT)) c.tplB = oldT; c.maxHard = o.hNew + o.hOld; c.hard = run ? { corsa: o.hNew, bici: o.hOld } : { bici: o.hNew, corsa: o.hOld }; c.easyN = Math.max(o.level === 'graduale' ? 2 : 0, sessions.some(s => s.date >= m0 && s.date < from && isKeyD(s)) ? 1 : 0); c.lowGrow = true;
+  c.hours = tot; c.sports = { bici: +(1 - wc).toFixed(2), corsa: +wc.toFixed(2) }; if (run && oldT && !['rientro'].includes(oldT)) c.tplB = oldT; c.maxHard = o.hNew + o.hOld; c.hard = run ? { corsa: o.hNew, bici: o.hOld } : { bici: o.hNew, corsa: o.hOld }; c.easyN = Math.max(o.level === 'graduale' ? 2 : 0, sessions.some(s => s.date >= m0 && s.date < from && isKeyD(s)) ? 1 : 0); c.lowGrow = true; c.longRun = o.longRun || 0;
   const skipB = run ? !o.testOld : !o.test, skipC = run ? !o.test : !o.testOld, g = generateMulti({ ...q, start: from, run: { pace: o.thr }, proto: o.proto, skipB, skipC, ptStart: !(skipB && skipC) }, c);
   const before = plan.weeks.filter(w => w.start < m0).map(w => ({ ...w })), k = before.length, evW = mondayOf(race.event), rest = o.stop ? [] : plan.weeks.filter(w => w.start > evW).map(w => ({ ...w }));
   const weeks = [...before, ...g.weeks.map(w => ({ ...w })), ...rest]; weeks.forEach((w, i) => { w.idx = i; });
@@ -934,6 +935,47 @@ function rebuildPlan(plan, sessions, o) {
   if (hand.length) R.push(`${hand.length} ${hand.length === 1 ? 'seduta modificata da te resta' : 'sedute modificate da te restano'} al loro posto.`);
   if (g.weeks.length < (run ? { '5k': 6, '10k': 8, mezza: 10, maratona: 14 }[race.type] : 8)) R.push(`Ci sono ${g.weeks.length} settimane: per questa gara sono poche, il piano è compresso.`);
   const { runKm, ...qs } = q; return { rebuilt: true, insert: ins, update: Object.entries(upd).map(([id, patch]) => ({ id, patch })), weeks, sessions: S, tpl: c.template, choice: c, q, others, sports: c.sports, reasons: R, end: addDays(weeks[weeks.length - 1].start, 6), extra: Math.max(0, weeks.length - plan.weeks.length), eased: [], bikeMin: sum(s => BIKE.has(s.type)) };
+}
+/* gara nuova, ma lo sport attuale resta com'è: si costruisce solo il piano del nuovo sport, incastrato tra le sedute esistenti.
+   Cambia solo la settimana di gara. */
+function besidePlan(plan, sessions, o, others) {
+  const run = o.sport === 'corsa', from = o.from, m0 = mondayOf(from), race = o.race, evW = mondayOf(race.event), q0 = plan.params?.q || {}, ch0 = plan.params?.choice || {}, R = [], upd = {}, eased = [], GN = d => GGF[d].toLowerCase();
+  const S = sessions.filter(s => !['annullata', 'spostata'].includes(s.status)).map(s => ({ ...s, flags: { ...(s.flags || {}) } })), mine = s => (run ? RUN : BIKE).has(s.type), set = (s, x) => { Object.assign(s, x); upd[s.id] = { ...(upd[s.id] || {}), ...x }; };
+  let dup = 0; S.forEach(s => { if (s.type === 'ALTRO' && s.status === 'prevista' && s.date >= from && sameSport({ name: s.flags.name }, o.sport)) { set(s, { status: 'annullata' }); dup++; } });
+  const live = S.filter(s => s.status !== 'annullata'), old = live.filter(s => isTrain(s.type) && !mine(s) && s.date >= from && s.date < evW), used = new Set(old.map(s => dow(s.date))), cl = o.days.filter(d => used.has(d) && !o.dbl.includes(d));
+  if (cl.length) return { err: `${cl.map(d => GGF[d]).join(', ')}: c'è già ${run ? 'la bici' : 'la corsa'}. Scegli altri giorni, spunta "due allenamenti" per quel giorno, oppure fai ridurre ${run ? 'la bici' : 'la corsa'}.` };
+  /* settimane oltre la fine del piano: lo sport attuale continua, solo facile */
+  const weeks = plan.weeks.map(w => ({ ...w })), b0 = weeks.slice().reverse().find(w => !w.rec && w.kind !== 'taper' && w.kind !== 'test') || weeks[weeks.length - 1], ext = [], cy = (plan.cycle || 3) + 1; let extra = 0;
+  while (weeks[weeks.length - 1].start < evW && weeks.length < 40) { const i = weeks.length, st = addDays(weeks[i - 1].start, 7), rec = i % cy === cy - 1 && st < addDays(evW, -7); weeks.push({ idx: i, start: st, phase: 'Base', kind: b0.kind, rec, pos: i % cy, step: 0, steps: {}, note: '' }); extra++; if (st === evW) break;
+    live.filter(s => s.date >= b0.start && s.date <= addDays(b0.start, 6) && isTrain(s.type) && !mine(s) && !isRace(s.type)).forEach(s => { const r = RUN.has(s.type), t = isLong(s.type) ? s.type : r ? 'CF' : 'Z2', x = { type: t, date: addDays(st, dow(s.date)), week: i, slot: s.slot || 'P', step: 0, rec, env: s.env, proto: s.proto, flags: {}, min: Math.round(Math.min(s.min, isLong(t) ? 120 : 60) * (rec ? .7 : 1) / 5) * 5 }; x.min = minutesOf(x); x.tss = tssOf(x); ext.push(x); }); }
+  const recOf = {}; weeks.forEach(w => { if (w.start >= m0 && w.start < evW) recOf[w.start] = !!w.rec; });
+  const minM = o.curMin || 0, nov = o.level === 'facile', H = o.hours, oldH = +ch0.hours || +q0.hours || 5;
+  const qs = { ...q0, others, double: o.dbl, varied: o.varied, maxWk: o.maxWk, maxWe: o.maxWe, goal: 'gara', raceType: race.type, event: race.event, raceH: race.h || null, sport: 'entrambe', main: o.sport, hours: oldH + H, stopWeeks: 0, ...(run ? { runDays: o.days, runLong: o.long, runExp: nov ? NOVICE : o.exp, runInj: o.inj, runKm: Math.round(minM / easyKm(o.thr)) } : { days: o.days, long: o.long, exp: nov ? NOVICE : o.exp }) };
+  const c = chooseMulti(qs, { run: { pace: o.thr }, ftp: 1 }, null, from); c.hard = { corsa: run ? o.hNew : 0, bici: run ? 0 : o.hNew }; c.lowGrow = true; c.longRun = o.longRun || 0; c.easyN = o.level === 'graduale' ? 2 : 0;
+  const hardDates = [...live, ...ext].filter(s => !mine(s) && s.date >= m0 && (isKeyD(s) || TESTS.has(s.type) || (s.type === 'ALTRO' && isHard(s)))).map(s => s.date), G = { ...c, hours: H, sports: run ? { bici: 0, corsa: 1 } : { bici: .99, corsa: .01 }, maxHard: Math.max(1, o.hNew) };
+  const g = generateMulti({ ...qs, ...(run ? { sport: 'corsa' } : { runDays: [] }), start: from, run: { pace: o.thr }, proto: o.proto, skipC: run ? !o.test : true, skipB: run || !o.test, ptStart: !!o.test, recOf, hardDates, testW: [...new Set(old.filter(s => TESTS.has(s.type)).map(s => mondayOf(s.date)))].filter(x => !o.test || x !== m0) }, G);
+  /* pesi e altri sport già in calendario restano: dal generatore si prendono solo per le settimane aggiunte */
+  const lastOld = addDays(plan.weeks[plan.weeks.length - 1].start, 6), k = plan.weeks.filter(w => w.start < m0).length, ins = [...ext, ...g.sessions.filter(s => s.date >= from && (mine(s) || (!isTrain(s.type) && s.date > lastOld)))].map(s => ({ ...s, flags: { ...(s.flags || {}) }, week: s.week + (ext.includes(s) ? 0 : k), status: 'prevista', variant: 'normale', slot: s.slot || 'P' }));
+  if (!ins.some(s => mine(s) && !isRace(s.type))) return { err: 'Nessuna seduta nuova possibile con questi giorni.' };
+  g.weeks.forEach((w, i) => { const t = weeks[k + i]; if (!t) return; t.phase = w.phase; t.rkind = w.rkind; t.runMin = ins.concat(live).filter(s => RUN.has(s.type) && !isRace(s.type) && s.status !== 'annullata' && s.date >= t.start && s.date <= addDays(t.start, 6)).reduce((a, s) => a + s.min, 0); if (w.kind === 'taper') Object.assign(t, { kind: 'taper', rec: false, evDay: w.evDay, note: w.note }); });
+  /* settimana di gara: niente test né sedute dure, riposo il giorno prima */
+  live.filter(s => s.status === 'prevista' && s.date >= from && s.date >= evW && s.date <= addDays(evW, 6)).forEach(s => { const d = daysBetween(s.date, race.event); if (!isTrain(s.type)) { if (d <= 2) set(s, { status: 'annullata' }); else set(s, { flags: { ...s.flags, light: true } }); return; }
+    if (d <= 2) return set(s, { status: 'annullata' }); if (isKeyD(s) || TESTS.has(s.type) || isLong(s.type) || s.min > 60) { const b = { ...s }, r = RUN.has(s.type), x = { type: r ? 'CF' : 'Z2', step: 0, flags: {}, min: r ? 30 : 45 }; x.min = minutesOf(x); x.tss = tssOf(x); set(s, x); eased.push({ from: b, to: s }); } });
+  let W = weeks; if (o.stop) { live.filter(s => s.status === 'prevista' && s.date > race.event).forEach(s => set(s, { status: 'annullata' })); W = weeks.filter(w => w.start <= evW); }
+  else live.filter(s => s.status === 'prevista' && s.date > addDays(evW, 6) && s.date <= addDays(evW, 13) && isKeyD(s)).forEach(s => { const b = { ...s }, x = { type: RUN.has(s.type) ? 'CF' : 'Z2', step: 0, flags: {}, min: 45 }; x.min = minutesOf(x); x.tss = tssOf(x); set(s, x); eased.push({ from: b, to: s }); });
+  /* due sedute nello stesso giorno: prima quella dura */
+  ins.forEach(n => { if (!mine(n)) return; const t = live.find(s => s.date === n.date && isTrain(s.type) && s.status === 'prevista') || ins.find(s => s !== n && s.date === n.date && isTrain(s.type)); if (!t) return; const h = isHard(n) || isKeyD(n); n.slot = h ? 'M' : 'S'; if (t.id != null) set(t, { slot: h ? 'S' : 'M' }); else t.slot = h ? 'S' : 'M'; });
+  const all = live.filter(s => s.status !== 'annullata').concat(ins), inW = (w, f) => all.filter(s => s.date >= w.start && s.date <= addDays(w.start, 6) && f(s)), F = W.filter(w => w.start >= m0 && w.start < evW), mk = Math.max(0, ...F.filter(w => !w.rec).map(w => inW(w, isKeyD).length)), full = F.filter(w => new Set(inW(w, s => isTrain(s.type) || s.type === 'ALTRO' || s.type === 'PESI').map(s => s.date)).size > 6).length;
+  R.push(`${run ? 'La bici resta' : 'La corsa resta'} com'è. Cambia solo la settimana di gara: niente test né sedute dure.`);
+  if (dup) R.push(`${run ? 'La corsa' : 'La bici'} era già tra gli altri sport: quelle voci vengono sostituite dalle sedute nuove.`);
+  if (extra) R.push(`Il piano si allunga di ${extra} ${extra === 1 ? 'settimana' : 'settimane'} per arrivare alla gara: lì ${run ? 'la bici' : 'la corsa'} continua solo facile.`);
+  if (mk > 2) R.push(`Attenzione: fino a ${mk} sedute dure a settimana tra bici e corsa, più i lunghi. Se è troppo, metti 0 nelle dure nuove oppure fai ridurre ${run ? 'la bici' : 'la corsa'}.`);
+  if (full) R.push(`In ${full} ${full === 1 ? 'settimana' : 'settimane'} non resta nessun giorno di riposo.`);
+  const nm = Math.max(0, ...F.map(w => inW(w, mine).reduce((a, s) => a + s.min, 0))); if (nm > H * 60 * 1.12 + 10) R.push(`Per arrivare a un lungo adatto servono fino a ${Math.floor(nm / 60)}h${String(nm % 60).padStart(2, '0')} ${run ? 'di corsa' : 'in bici'} a settimana, più delle ${String(H).replace('.', ',')} ore indicate.`);
+  const lx = Math.max(0, ...ins.filter(s => s.type === (run ? 'CL' : 'LUNGO')).map(s => s.min)); if (o.long != null && o.long < 5 && lx > 90) R.push(`Il lungo cade di ${GN(o.long)} e arriva a ${Math.floor(lx / 60)}h${String(lx % 60).padStart(2, '0')}. Se può, scegli un giorno del fine settimana.`);
+  if (g.weeks.length < (run ? { '5k': 6, '10k': 8, mezza: 10, maratona: 14 }[race.type] : 8)) R.push(`Ci sono ${g.weeks.length} settimane: per questa gara sono poche, il piano è compresso.`);
+  const sum = f => all.filter(s => f(s) && s.date >= from && !isRace(s.type)).reduce((a, s) => a + s.min, 0), a = sum(s => BIKE.has(s.type)), b = sum(s => RUN.has(s.type)), wc = clamp(+(b / Math.max(1, a + b)).toFixed(2), .1, .9);
+  const { runKm, ...q } = qs; return { rebuilt: true, same: true, insert: ins, update: Object.entries(upd).map(([id, patch]) => ({ id, patch })), weeks: W, sessions: S.concat(ins), tpl: c.template, choice: { ...c, hours: oldH + H, sports: { bici: +(1 - wc).toFixed(2), corsa: wc }, tplB: run ? (TEMPLATES[ch0.tplB] ? ch0.tplB : plan.template) : c.tplB, tplC: run ? c.tplC : (TEMPLATES[ch0.tplC] ? ch0.tplC : plan.template), maxHard: Math.max(mk, 1) }, q, others, sports: { bici: +(1 - wc).toFixed(2), corsa: wc }, reasons: R, end: addDays(W[W.length - 1].start, 6), extra, eased };
 }
 function addSport(plan, sessions, o) {
   if (o.race?.event && !sessions.some(s => isRace(s.type) && s.date >= o.from && s.status === 'prevista')) return rebuildPlan(plan, sessions, o);
@@ -1138,11 +1180,12 @@ const predFromThr = (thr, km) => thr && km ? 3600 * Math.pow(km * thr / 3600, 1.
 const predFromTime = (km0, sec, km) => sec * Math.pow(km / km0, 1.06);
 const GRUN = { 'meno di 1 anno': 5, '1-2': 3.5, '2-5': 2.5, 'più di 5': 1.5 }, GBIKE = { 'meno di 1 anno': 8, '1-2': 5, '2-5': 3.5, 'più di 5': 2.5 };
 /* la distanza è preparata? Confronta il lungo più lungo previsto o già fatto con un minimo prudente (minuti, da tarare) */
-const LONGMIN = { '5k': 25, '10k': 45, mezza: 75, maratona: 140 };
-function distReady(type, sessions, acts, event, today) {
-  const need = LONGMIN[type]; if (!need) return null;
+const LONGKM = { '5k': 5, '10k': 8, mezza: 15, maratona: 28 };
+const easyKm = thr => (thr || 330) * 1.25 / 60;   /* minuti per km, passo facile */
+function distReady(type, sessions, acts, event, today, thr) {
+  const nk = LONGKM[type]; if (!nk) return null; const need = Math.round(nk * easyKm(thr) / 5) * 5;
   const plan = sessions.filter(s => ['CL', 'CF', 'CATT'].includes(s.type) && ['prevista', 'fatta'].includes(s.status) && s.date < event).map(s => s.min), did = (acts || []).filter(a => isRunAct(a) && a.date > addDays(today, -56) && a.date < event).map(a => +a.minutes || 0), max = Math.round(Math.max(0, ...plan, ...did));
-  return { need, max, days: daysBetween(today, event), v: max >= need ? 'G' : max >= need * .75 ? 'Y' : 'R' };
+  return { need, max, km: nk, maxKm: Math.round(max / easyKm(thr)), days: daysBetween(today, event), v: max >= need ? 'G' : max >= need * .75 ? 'Y' : 'R' };
 }
 const gScale = weeks => Math.min(1.3, Math.sqrt(Math.max(0, weeks) / 12));
 const gVerdict = (need, green) => need <= green ? 'G' : need <= green * 2.2 ? 'Y' : 'R';
@@ -1234,13 +1277,17 @@ function generateMulti(p, ch) {
   const oth = othersOf(p), used = {}, weeks = [], sessions = [], growth = p.runInj ? 1.05 : 1.1, share = ch.hours * 60 * wc;
   const easyPace = (thr || 330) * 1.25 / 60, cur = ch.runKm != null ? ch.runKm * easyPace : share * .6;
   /* con pochi minuti a settimana il 10% è troppo poco: fino a 15 minuti in più */
-  const grow = x => ch.lowGrow && x < 150 && !p.runInj ? Math.max(x * growth, x + 15) : x * growth;
+  /* gare di corsa: il lungo cresce di 5-10 minuti a settimana verso una distanza utile per la gara, anche se le ore indicate sono poche */
+  const LT = runRace && !back ? clamp({ '5k': 8, '10k': 12, mezza: 18, maratona: 30 }[dist] * easyPace, 40, { '5k': 60, '10k': 90, mezza: 120, maratona: 180 }[dist]) : null; let lastL = 0;
+  const loadLeft = i => { let n = 0; for (let j = i; j <= Math.max(i, N - (dist === 'maratona' ? 4 : 3)); j++) if (!isRec(j)) n++; return Math.max(1, n); };
+  const isRec = i => { const st = addDays(start, i * 7), o = p.recOf?.[st]; return i < N - 2 && (o != null ? o : (i + 1) % (c + 1) === 0); };
+  const grow = x => (ch.lowGrow || LT) && x < 150 && !p.runInj ? Math.max(x * growth, x + 15) : x * growth;
   const big = ['cmezza', 'cmaratona'].includes(ch.tplC); let peak = 0, recN = 0;
   for (let i = 0; i < N; i++) {
     const last = i === N - 1, taper = last && hasEvent, kind = taper ? 'taper' : both ? kB[i] : null, rk = kC[i], pre = hasEvent && i === N - 2 && N >= 4;
-    const rec = !taper && rk !== 'cr' && ((i + 1) % (c + 1) === 0 && (!hasEvent || i < N - 2) || (last && !hasEvent)) && ch.tplC !== 'cforma'; if (rec) recN++;
+    const rec = p.recOf ? !taper && isRec(i) : !taper && rk !== 'cr' && ((i + 1) % (c + 1) === 0 && (!hasEvent || i < N - 2) || (last && !hasEvent)) && ch.tplC !== 'cforma'; if (rec) recN++;
     const first = i === 0 && p.ptStart !== false && !back;
-    const testC = !novice && !(first && p.skipC) && (wc >= .3 || first) && (first || (rec && (both ? (mainRun ? recN % 2 === 1 : recN % 2 === 0) : recN % 2 === 0 || (last && !hasEvent)))) && !taper;
+    const testC = !novice && !(p.testW || []).includes(addDays(start, i * 7)) && !(first && p.skipC) && (wc >= .3 || first) && (first || (rec && (both ? (mainRun ? recN % 2 === 1 : recN % 2 === 0) : recN % 2 === 0 || (last && !hasEvent)))) && !taper;
     const testB = both && wb >= .25 && ((first && !p.skipB) || (rec && !testC));
     const w = { idx: i, start: addDays(start, i * 7), phase: first && (testC || testB) ? 'Valutazione' : taper ? 'Settimana gara' : rec ? (testC || testB ? 'Scarico e test' : 'Scarico') : pre ? 'Verso la gara' : mainRun ? RPH[rk] : PHN[kB?.[i]] || RPH[rk], kind, rkind: rk, rec, pos: i % (c + 1), step: 0, steps: {}, ptest: false, evDay: last ? evDay : null, note: '' };
     const minDay = i === 0 ? off : 0, okd = a => (a || []).map(Number).filter(d => d >= minDay), dbl = okd(p.double), ses = Array.from({ length: 7 }, () => []);
@@ -1259,17 +1306,23 @@ function generateMulti(p, ch) {
     } else {
       O.forEach(o => o.days.forEach(d => put(d, { type: o.sport === 'pesi' ? 'PESI' : 'ALTRO', slot: 'S', min: 60, flags: { name: o.name, level: o.level } })));
       const hs = new Set(O.filter(o => o.level === 'intenso').flatMap(o => o.days)), mid = new Set(O.filter(o => o.level === 'medio').flatMap(o => o.days));
-      const freeD = a => { const x = okd(a).filter(d => !hs.has(d)); return x; }, bd = both ? freeD(p.days) : [], rd = freeD(p.runDays);
+      const freeD = a => { const x = okd(a).filter(d => !hs.has(d) || p.hardDates && dbl.includes(d)); return x; }, bd = both ? freeD(p.days) : [], rd = freeD(p.runDays);
       const tot = ch.hours * 60 * (rec ? .65 : [.95, 1.05, 1.12][w.pos % 3]) * (rk === 'cr' ? .6 : pre ? .75 : 1);
       /* minuti di corsa: mai più del 10% (5%) oltre la settimana più lunga già fatta */
       const want = tot * wc; let vol = rec ? Math.min(want, peak * .7) : peak ? Math.min(want, grow(peak)) : Math.min(want, Math.max(novice ? 60 : 45, cur * 1.05)); if (!rec && rk === 'cr') vol = Math.min(vol, cur || vol);
       if (pre && peak) vol = Math.min(vol, peak * (big ? .6 : .75)); else if (hasEvent && ch.tplC === 'cmaratona' && i === N - 3 && peak) vol = Math.min(vol, peak * .85);
-      const hard = new Set(hs); let lr, lb;
+      const hard = new Set(hs); let lr, lb; (p.hardDates || []).forEach(x => { const k = daysBetween(w.start, x); if (k >= 0 && k < 7) hard.add(k); });
       /* lunghi */
       if (both && wb >= .35 && bd.length) lb = bd.includes(p.long) ? p.long : bd[bd.length - 1];
       if ((!both || wc >= .35 || (ch.hard && runRace)) && rd.length && rk !== 'cr') { lr = rd.includes(p.runLong) && p.runLong !== lb ? p.runLong : rd.filter(d => d !== lb).pop(); }
       const cap = { c5k: 75, c10k: 90, cmezza: 120, cmaratona: 165, cprinc: runRace && ch.hard ? { mezza: 90, maratona: 120 }[dist] || 60 : 60 }[ch.tplC] || 85;
       let lrMin = lr == null ? 0 : clamp(Math.round(vol * (big && ch.lowGrow && vol < 150 ? .5 : big ? .4 + .07 * Math.min(1, i / (N * .6)) : rd.length >= 4 ? .36 : rd.length === 3 ? .42 : .55) / 5) * 5, novice ? 25 : 30, cap);
+      if (LT && lr != null) {
+        const s0 = clamp(Math.max(ch.longRun || 0, cur * (rd.length >= 4 ? .36 : rd.length === 3 ? .42 : .5)), novice ? 25 : 30, LT), r5 = x => Math.round(x / 5) * 5;
+        if (rec) lrMin = Math.max(novice ? 25 : 30, r5((lastL || s0) * .7)); else if (pre) lrMin = Math.max(30, r5((lastL || s0) * .65)); else if (dist === 'maratona' && i === N - 3) lrMin = r5(lastL * .75);
+        else { const pl = lastL ? lastL + clamp(Math.ceil((LT - lastL) / loadLeft(i) / 5) * 5, 0, p.runInj || novice ? 5 : 10) : r5(s0); lrMin = Math.max(pl, Math.min(lrMin, lastL ? lastL + 10 : lrMin)); lastL = lrMin; }
+        const tk = lrMin + 50 + (rd.length > 2 ? 30 : 0); vol = Math.max(vol, rec || pre ? lrMin + 30 : Math.min(Math.max(peak ? grow(peak) : 0, cur * 1.05), tk));
+      }
       const bv = tot * wb; let lbMin = lb == null ? 0 : clamp(Math.round(bv * .45 / 15) * 15, 60, 240);
       if (lb != null && hasEvent && !runRace && p.raceH) { const tg = clamp(Math.round(p.raceH * 60 * .85 / 15) * 15, 90, 300), s0 = Math.min(90, tg); let m = pre ? tg * .7 : s0 + (tg - s0) * Math.min(1, i / Math.max(1, N - 3)); if (rec) m *= .6; lbMin = clamp(Math.round(m / 15) * 15, 60, 300); w.longMin = lbMin; }
       if (lb != null && runRace && ch.hard) lbMin = Math.min(lbMin, rk === 'cs' || pre ? 90 : 120);   /* gara di corsa: la bici non deve togliere forze al lungo */
@@ -1287,8 +1340,8 @@ function generateMulti(p, ch) {
       /* se il volume è ancora piccolo: prima si accorcia il lungo, poi si toglie la seconda corsa dura */
       const peekMin = () => Q.filter(t => RUN.has(t)).reduce((a, t) => a + minutesOf({ type: t, step: used[t] || 0, rec, flags: { dist, nov: novice } }), 0);
       /* gara lunga e pochi km: conta di più allungare il lungo che la seduta dura */
-      if (big && ch.lowGrow && lr != null && vol < 150 && rk !== 'cs' && lrMin + peekMin() > vol * 1.1) { const k = Q.findIndex(t => RUN.has(t) && t !== 'CTEST'); if (k >= 0) Q.splice(k, 1); }
-      while (lr != null && lrMin > 35 && lrMin + peekMin() > vol * 1.05) lrMin -= 5;
+      if ((LT || big && ch.lowGrow) && lr != null && vol < 150 && !pre && lrMin + peekMin() > vol * (p.runInj ? 1.05 : rk === 'cs' ? 1.25 : 1.1)) { const k = Q.findIndex(t => RUN.has(t) && t !== 'CTEST'); if (k >= 0) Q.splice(k, 1); }
+      while (lr != null && !LT && lrMin > 35 && lrMin + peekMin() > vol * 1.05) lrMin -= 5;
       if (Q.filter(t => RUN.has(t) && t !== 'CTEST').length > 1 && lrMin + peekMin() > vol * 1.05) { const k = Q.map(t => RUN.has(t) && t !== 'CTEST').lastIndexOf(true); Q.splice(k, 1); }
       if (lr != null) hard.add(lr);
       const runT = [], doneD = { bici: new Set(lb != null ? [lb] : []), corsa: new Set(lr != null ? [lr] : []) };
@@ -1304,7 +1357,7 @@ function generateMulti(p, ch) {
       /* il resto: corsa facile e fondo */
       const can = (d, sp) => !doneD[sp].has(d) && (!ses[d].some(x => isTrain(x.type)) || dbl.includes(d));
       let ez = rd.filter(d => can(d, 'corsa')), rem = vol - (lr != null ? lrMin : 0) - runT.reduce((a, b) => a + b, 0);
-      const n = Math.min(ez.length, Math.max(runT.length || lr != null ? 0 : 1, novice ? Math.round(rem / 20) : Math.floor(rem / 25)));
+      const n = Math.min(ez.length, Math.max((runT.length || lr != null) && !(LT && !rec && !runT.length) ? 0 : 1, novice ? Math.round(rem / 20) : Math.floor(rem / 25)));
       ez = ez.sort((a, b) => (hard.has(a - 1) || hard.has(a + 1) ? 1 : 0) - (hard.has(b - 1) || hard.has(b + 1) ? 1 : 0) || a - b).slice(0, n);
       ez.forEach((d, k) => { const m = clamp(Math.round(rem / n / 5) * 5, novice ? 20 : 25, 70); put(d, k === 0 && i % 2 === 0 && !rec && rk !== 'cr' && !novice && m >= 35 && m <= 50 && hr < 2 && !p.runInj && !first ? { type: 'CATT' } : { type: 'CF', min: m }); });
       const zb = bd.filter(d => can(d, 'bici')), brem = bv - lbMin - 65 * (doneD.bici.size - (lb != null ? 1 : 0)), nz = Math.min(zb.length, Math.max(doneD.bici.size ? 0 : 1, Math.floor(brem / 40)));
@@ -2512,7 +2565,7 @@ function goalEval(q, sec, o) {
 const dayN = n => n < 14 ? `${n} giorni` : `${Math.floor(n / 7)} settimane`;
 function distHtml(x, type) {
   if (!x) return ''; const c = { G: 'var(--g)', Y: 'var(--y)', R: 'var(--r)' }[x.v];
-  return `<p style="margin:8px 0 2px"><b style="color:${c}">${{ G: 'Distanza: preparazione sufficiente', Y: 'Distanza: preparazione al limite', R: 'Distanza: preparazione insufficiente' }[x.v]}</b></p><p class="small" style="margin:0">Mancano ${dayN(x.days)}. Prima della gara la corsa più lunga è di ${fmMin(x.max)}; per ${{ mezza: 'la mezza maratona', maratona: 'la maratona' }[type] || 'i ' + RDN[type]} ne serve una di almeno ${fmMin(x.need)}.</p>`;
+  return `<p style="margin:8px 0 2px"><b style="color:${c}">${{ G: 'Distanza: preparazione sufficiente', Y: 'Distanza: preparazione al limite', R: 'Distanza: preparazione insufficiente' }[x.v]}</b></p><p class="small" style="margin:0">Mancano ${dayN(x.days)}. Prima della gara la corsa più lunga è di ${fmMin(x.max)}, circa ${x.maxKm} km; per ${{ mezza: 'la mezza maratona', maratona: 'la maratona' }[type] || 'i ' + RDN[type]} ne serve una di almeno ${x.km} km.</p>`;
 }
 /* senza la preparazione alla distanza il tempo non può risultare alla portata */
 const withDist = (g, x) => !g || g.err || !x || x.v === 'G' ? g : { ...g, v: x.v === 'R' ? 'R' : g.v === 'G' ? 'Y' : g.v, lim: true, notes: [...g.notes, x.v === 'R' ? 'Il giudizio tiene conto della preparazione alla distanza, che non basta.' : 'Il giudizio tiene conto della preparazione alla distanza, che è al limite.'] };
@@ -2544,7 +2597,7 @@ function goalNow(pl, ath, runH, acts) {
   return goalEval({ ...q, kg: ath.weight || q.kg }, g.agreed || g.asked, { start: pl.start_date, run: ath.run, ftp: ath.ftp, kg: ath.weight, preferThr: tested, km: km > 3 ? Math.max(km, +q.runKm || 0) : null });
 }
 function goalCard(d) {
-  const g = d.plan?.params?.raceGoal, x = g?.kind === 'run' && d.plan.params.q?.event ? distReady(g.type, d.ses, d.acts, d.plan.params.q.event, today) : null, e = withDist(goalNow(d.plan, d.ath, d.runH, d.acts), x); if (!g || !e) return '';
+  const g = d.plan?.params?.raceGoal, x = g?.kind === 'run' && d.plan.params.q?.event ? distReady(g.type, d.ses, d.acts, d.plan.params.q.event, today, d.ath.run?.pace) : null, e = withDist(goalNow(d.plan, d.ath, d.runH, d.acts), x); if (!g || !e) return '';
   return `<div class="card f" id="goalc"><h3>Obiettivo: ${raceN(g)}</h3><p class="small muted" style="margin:4px 0 0">Il giudizio lo vedi solo tu.</p>${x && x.v !== 'G' ? distHtml(x, g.type) : ''}${verdictHtml(e, g.agreed || g.asked, g.agreed ? 'Concordato' : 'Chiesto')}
   <details style="margin-top:10px"><summary class="small">Cambia obiettivo concordato o ritmo</summary>${goalFields(e, g.agreed, g.mode)}<div class="row" style="margin-top:12px"><button class="btn sec" data-act="goalsave" data-id="${d.ath.id}">Salva obiettivo</button></div></details></div>`;
 }
@@ -2573,7 +2626,7 @@ function addForm(d) {
   <label><span class="lab">Giorno del lungo</span>${sl('a_long', [['auto', 'Lo sceglie l\'app'], ...GGF.map((g, i) => [i, g]), ['no', 'Nessun lungo']], f.long)}</label>
   <label><span class="lab">Giorni con due allenamenti possibili</span></label>${ch('a_dbl', f.dbl)}
   <div class="row"><label style="flex:1"><span class="lab">Ore a settimana ${spI[f.sport]}, a regime</span><input type="number" id="a_hours" step=".5" min="1" value="${f.hours}"></label><label style="flex:1"><span class="lab">${run ? 'Km a settimana, adesso' : 'Ore a settimana, adesso'}</span><input type="number" id="a_cur" step="${run ? 1 : .5}" min="0" value="${f.cur}"></label></div>
-  <label><span class="lab">Ore totali</span>${sl('a_keep', [['0', 'Si aggiungono a quelle attuali'], ['1', `Restano simili: si accorciano i fondi ${run ? 'in bici' : 'di corsa'}`]], f.keep)}</label>
+  <label id="a_keepB" ${f.raceType && (f.same ?? '1') === '1' ? 'hidden' : ''}><span class="lab">Ore totali</span>${sl('a_keep', [['0', 'Si aggiungono a quelle attuali'], ['1', `Restano simili: si accorciano i fondi ${run ? 'in bici' : 'di corsa'}`]], f.keep)}</label>
   <label><span class="lab">Da quanto pratica ${spN[f.sport]}</span>${sl('a_exp', EXPO, f.exp)}</label>
   ${run ? `<label class="row"><input type="checkbox" id="a_inj" ${f.inj ? 'checked' : ''}> <span>Dolori o infortuni da corsa negli ultimi 12 mesi</span></label>
   <div class="row"><label style="flex:1"><span class="lab">Passo di soglia (min:sec)</span><input type="text" id="a_pace" placeholder="4:35" value="${f.pace ?? (d.ath.run?.pace ? fmPace(d.ath.run.pace) : '')}"></label><label style="flex:1"><span class="lab">Oppure tempo sui 10 km</span><input type="text" id="a_t10" placeholder="50:00" value="${f.t10 || ''}"></label></div>`
@@ -2583,14 +2636,15 @@ function addForm(d) {
   <div id="a_raceB" ${f.raceType ? '' : 'hidden'}><div class="row"><label style="flex:1"><span class="lab">Data della gara</span><input type="date" id="a_event" value="${f.event}"></label>${run ? '' : `<label style="flex:1"><span class="lab">Durata (ore)</span><input type="number" id="a_raceH" step=".5" value="${f.raceH}"></label>`}</div>
   ${run ? '' : `<div id="a_climbB" ${f.raceType === 'salita' ? '' : 'hidden'}><div class="row"><label style="flex:1"><span class="lab">Lunghezza (km)</span><input type="number" id="a_climbKm" step=".1" value="${f.climbKm ?? ''}"></label><label style="flex:1"><span class="lab">Dislivello (m)</span><input type="number" id="a_elev" step="10" value="${f.elev ?? ''}"></label></div><label><span class="lab">Peso bici pronta (kg)</span><input type="number" id="a_bike" step=".5" placeholder="9" value="${f.bikeKg ?? ''}"></label></div>`}
   <label id="a_goalB" ${run || f.raceType === 'salita' ? '' : 'hidden'}><span class="lab">Tempo obiettivo (facoltativo)</span><input type="text" id="a_goalT" placeholder="ore:minuti:secondi" value="${esc(f.goalT || '')}"></label>
-  <label><span class="lab">Dopo la gara</span>${sl('a_after', [['stop', 'Il piano finisce'], ['go', `${run ? 'La bici' : 'La corsa'} continua`]], f.after || 'stop')}</label><p class="small muted" style="margin:4px 0 0">Il piano di adesso finisce il ${ddmm(d.plan.end_date)}. Con una gara nuova le settimane si ricostruiscono in funzione della gara, che diventa l'obiettivo principale.</p></div>`}
+  <label><span class="lab">${run ? 'La bici' : 'La corsa'} fino alla gara</span>${sl('a_same', [['1', 'Resta com\'è'], ['0', 'Si riduce per la gara']], f.same ?? '1')}</label>
+  <label><span class="lab">Dopo la gara</span>${sl('a_after', [['stop', 'Il piano finisce'], ['go', `${run ? 'La bici' : 'La corsa'} continua`]], f.after || 'stop')}</label><p class="small muted" style="margin:4px 0 0">Il piano di adesso finisce il ${ddmm(d.plan.end_date)}.</p></div>`}
   <label id="a_tplB" ${f.raceType ? 'hidden' : ''}><span class="lab">Obiettivo ${spI[f.sport]}</span>${sl('a_tpl', ADDT[f.sport], f.tpl)}</label>
   ${ev ? '' : `<label id="a_mainB" ${f.raceType ? 'hidden' : ''}><span class="lab">Sport principale</span>${sl('a_main', [['old', `Resta ${run ? 'la bici' : 'la corsa'}`], ['new', `Diventa ${spN[f.sport]}`]], f.main)}</label>`}
   <div class="row" style="margin-top:14px"><button class="btn" data-act="addprev" data-id="${d.ath.id}">Vedi l'anteprima</button><button class="btn sec" data-act="addclose">Annulla</button></div></div>${ui.add.res ? addPreview(d) : ''}`;
 }
 function readAdd() {
   const f = ui.add.f, v = id => $(id)?.value, cb = n => [...document.querySelectorAll(`input[name=${n}]:checked`)].map(x => +x.value);
-  Object.assign(f, { from: v('a_from'), days: cb('a_days'), dbl: cb('a_dbl'), long: v('a_long'), hours: +v('a_hours') || 0, cur: v('a_cur') === '' ? '' : +v('a_cur'), keep: v('a_keep'), exp: v('a_exp'), inj: !!$('a_inj')?.checked, tpl: v('a_tpl'), raceType: v('a_race') || '', event: v('a_event') || '', raceH: v('a_raceH') || '', main: v('a_main') || 'old', pace: v('a_pace')?.trim(), t10: v('a_t10')?.trim(), ftp: v('a_ftp'), goalT: (v('a_goalT') || '').trim(), after: v('a_after') || 'stop', climbKm: v('a_climbKm') || '', elev: v('a_elev') || '', bikeKg: v('a_bike') || '' });
+  Object.assign(f, { from: v('a_from'), days: cb('a_days'), dbl: cb('a_dbl'), long: v('a_long'), hours: +v('a_hours') || 0, cur: v('a_cur') === '' ? '' : +v('a_cur'), keep: v('a_keep'), exp: v('a_exp'), inj: !!$('a_inj')?.checked, tpl: v('a_tpl'), raceType: v('a_race') || '', event: v('a_event') || '', raceH: v('a_raceH') || '', main: v('a_main') || 'old', pace: v('a_pace')?.trim(), t10: v('a_t10')?.trim(), ftp: v('a_ftp'), goalT: (v('a_goalT') || '').trim(), after: v('a_after') || 'stop', same: v('a_same') ?? '1', climbKm: v('a_climbKm') || '', elev: v('a_elev') || '', bikeKg: v('a_bike') || '' });
   return f;
 }
 /* prepara i dati per il motore. Restituisce { err } oppure { o, info } */
@@ -2607,11 +2661,11 @@ function addOpts(d, over) {
   const minNow = f.cur === '' ? null : run ? f.cur * (thr || 330) * 1.25 / 60 : f.cur * 60, rc = !!f.raceType && !ev, lv0 = sportLevel(f.sport, f.now, f.exp, minNow), level = over?.level || (rc && lv0 === 'facile' && f.exp !== 'meno di 1 anno' ? 'graduale' : lv0), have = keysPerWeek(d.ses.filter(s => s.status === 'prevista'), f.from), mainNew = rc || (!ev && f.main === 'new');
   const E2 = ['2-5', 'più di 5'], oldExp = run ? q.exp : q.runExp, hTot = (+d.plan.params?.choice?.hours || +q.hours || 5) + (f.keep === '1' ? 0 : f.hours), expert = E2.includes(f.exp) && E2.includes(oldExp) && hTot >= 8, oh = othersOf({ others: q.others }).filter(x => x.level === 'intenso' && !sameSport(x, f.sport)).reduce((n, x) => n + (x.days.length || x.times), 0);
   let total = over?.total || Math.max(1, (expert ? 3 : 2) - (oh >= 2 ? 1 : 0)); if (!mainNew && !over) total = Math.max(total, have);
-  const want = rc ? (f.days.length >= 4 && E2.includes(f.exp) ? 2 : 1) : level === 'pieno' ? (f.days.length >= 3 ? 2 : 1) : 1, sp = over?.hNew != null ? { nuovo: over.hNew, attuale: over.hOld } : rc ? { nuovo: Math.min(want, total), attuale: Math.max(0, Math.min(Math.max(1, have), total - want)) } : splitHard(total, have, want, mainNew), long = f.long === 'no' ? null : f.long === 'auto' ? (rc && f.days.some(x => x > 4) ? Math.max(...f.days) : f.days.length >= 2 ? bestLong(f.days, (() => { const L = d.ses.filter(s => isLong(s.type) && s.date >= f.from); return L.length ? dow(L[0].date) : null; })()) : null) : +f.long;
+  const want = rc ? (f.days.length >= 4 && E2.includes(f.exp) ? 2 : 1) : level === 'pieno' ? (f.days.length >= 3 ? 2 : 1) : 1, sp = over?.hNew != null ? { nuovo: over.hNew, attuale: over.hOld } : rc ? { nuovo: Math.min(want, total), attuale: f.same !== '0' ? have : Math.max(0, Math.min(Math.max(1, have), total - want)) } : splitHard(total, have, want, mainNew), long = f.long === 'no' ? null : f.long === 'auto' ? (rc && f.days.some(x => x > 4) ? Math.max(...f.days) : f.days.length >= 2 ? bestLong(f.days, (() => { const L = d.ses.filter(s => isLong(s.type) && s.date >= f.from); return L.length ? dow(L[0].date) : null; })()) : null) : +f.long;
   const R = []; if (f.cur !== '' && f.now.n && run && Math.abs(f.cur - (f.now.km || f.now.min / 6)) > Math.max(8, f.cur * .4)) R.push(`I km dichiarati (${f.cur}) non tornano con quelli registrati (${Math.round(f.now.km || f.now.min / 6)}): controlla prima di applicare.`);
-  if (sp.nuovo < want && level !== 'facile') R.push(`Sedute dure: il totale è ${total}. ${mainNew ? '' : `Per proteggere lo sport principale, ${spN[f.sport]} ne riceve ${sp.nuovo || 'nessuna'}. Se vuoi, cambia la divisione qui sotto.`}`);
+  if (!(rc && f.same !== '0') && sp.nuovo < want && level !== 'facile') R.push(`Sedute dure: il totale è ${total}. ${mainNew ? '' : `Per proteggere lo sport principale, ${spN[f.sport]} ne riceve ${sp.nuovo || 'nessuna'}. Se vuoi, cambia la divisione qui sotto.`}`);
   if (long != null && !f.days.includes(long)) return { err: 'Il giorno del lungo non è tra i giorni scelti' };
-  const others = othersOf({ others: q.others }); return { o: { sport: f.sport, from: f.from, days: f.days, long, dbl: f.dbl, hours: f.hours, curMin: minNow || 0, level, exp: f.exp, inj: f.inj, hNew: sp.nuovo, hOld: sp.attuale, keep: f.keep === '1', tpl: f.tpl, race: f.raceType ? { type: f.raceType, event: f.event, h: +f.raceH || (gs ? +(gs / 3600).toFixed(2) : null) } : null, stop: f.after !== 'go', test: run ? !thr && !d.ath.run?.pace : !ftp && !d.ath.ftp, testOld: run ? !d.ath.ftp : !d.ath.run?.pace, thr: thr || d.ath.run?.pace, focus: null, others, maxWk: q.maxWk, maxWe: q.maxWe, varied: q.varied !== false, proto: d.ath.proto }, info: { level, total, have, R, thr, ftp, mainNew, gq, gs } };
+  const others = othersOf({ others: q.others }); return { o: { sport: f.sport, from: f.from, days: f.days, long, dbl: f.dbl, hours: f.hours, curMin: minNow || 0, level, exp: f.exp, inj: f.inj, hNew: sp.nuovo, hOld: sp.attuale, keep: f.keep === '1', tpl: f.tpl, race: f.raceType ? { type: f.raceType, event: f.event, h: +f.raceH || (gs ? +(gs / 3600).toFixed(2) : null) } : null, stop: f.after !== 'go', same: rc && f.same !== '0', longRun: Math.max(0, ...d.acts.filter(a => (run ? isRunAct(a) : isRide(a)) && a.date > addDays(today, -42) && a.date <= today).map(a => +a.minutes || 0)), test: run ? !thr && !d.ath.run?.pace : !ftp && !d.ath.ftp, testOld: run ? !d.ath.ftp : !d.ath.run?.pace, thr: thr || d.ath.run?.pace, focus: null, others, maxWk: q.maxWk, maxWe: q.maxWe, varied: q.varied !== false, proto: d.ath.proto }, info: { level, total, have, R, thr, ftp, mainNew, gq, gs } };
 }
 function addPreview(d) {
   const { res: r, info: I, o } = ui.add, run = o.sport === 'corsa', A = { ftp: d.ath.ftp, lthr: d.ath.lthr, run: { ...(d.ath.run || {}), ...(I.thr ? { pace: I.thr } : {}) } }, num = (id, v) => `<input type="number" id="${id}" min="0" max="3" value="${v}">`;
@@ -2619,14 +2673,14 @@ function addPreview(d) {
     return `<div class="day"><div class="d">S${i + 1}<small>${ddmm(w.start)}</small></div><div><b>${esc(w.phase)}</b><div class="x">${L.map(s => { const nw = s.id == null && (!r.rebuilt || (run ? RUN : BIKE).has(s.type)), e = ez.get(s.id); return `<div>${GG[dow(s.date)]} ${e ? `<span style="text-decoration:line-through;opacity:.6">${nameOf(e)}</span> → ` : ''}<span${nw ? ' style="color:var(--lime)"' : ''}>${nw ? '+ ' : ''}${nameOf(s)} ${isRace(s.type) ? '' : fmMin(s.min)}</span></div>`; }).join('')}<div style="margin-top:4px">${[['bici', t(s => BIKE.has(s.type))], ['corsa', t(s => RUN.has(s.type))]].filter(x => x[1]).map(x => `${x[0]} ${fmMin(x[1])}`).join(' · ')}</div></div></div></div>`; };
   const eg = r.insert.find(s => (run ? RUN : BIKE).has(s.type) && KEY.has(s.type) && !isRace(s.type));
   let gh = ''; if (I.gq && (run || I.gq.raceType === 'salita')) {
-    const x = run ? distReady(I.gq.raceType, r.sessions, d.acts, I.gq.event, today) : null, e = I.gs ? withDist(goalEval(I.gq, I.gs, { start: o.from, run: { pace: I.thr || d.ath.run?.pace, times: run ? secTimes(I.gq) : {} }, ftp: I.ftp || d.ath.ftp, kg: d.ath.weight }), x) : null, m = ui.add.gm || defMode(e?.v);
+    const x = run ? distReady(I.gq.raceType, r.sessions, d.acts, I.gq.event, today, I.thr || d.ath.run?.pace) : null, e = I.gs ? withDist(goalEval(I.gq, I.gs, { start: o.from, run: { pace: I.thr || d.ath.run?.pace, times: run ? secTimes(I.gq) : {} }, ftp: I.ftp || d.ath.ftp, kg: d.ath.weight }), x) : null, m = ui.add.gm || defMode(e?.v);
     gh = `<div class="msg" id="addg"><b>Obiettivo: ${raceN({ kind: run ? 'run' : 'climb', type: I.gq.raceType })}</b> <span class="small muted">· lo vedi solo tu</span>${distHtml(x, I.gq.raceType)}${e ? verdictHtml(e, I.gs) + goalFields(e, null, m) : '<p class="small muted" style="margin:8px 0 0">Per il giudizio sul tempo, scrivi il tempo obiettivo nel modulo.</p>'}</div>`;
   }
   return `<div class="card f" id="addp"><h3>Anteprima</h3>${gh}${[...I.R, ...r.reasons].map(x => `<div class="msg">${esc(x)}</div>`).join('')}
   <label><span class="lab">Punto di partenza</span><select id="a_level">${Object.entries(LEVN).map(([k, l]) => `<option value="${k}" ${k === o.level ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-  <div class="row"><label style="flex:1"><span class="lab">Dure a sett., bici</span>${num('a_hb', run ? o.hOld : o.hNew)}</label><label style="flex:1"><span class="lab">Dure a sett., corsa</span>${num('a_hc', run ? o.hNew : o.hOld)}</label></div>
+  <div class="row"><label style="flex:1" ${r.same && run ? 'hidden' : ''}><span class="lab">Dure a sett., bici</span>${num('a_hb', run ? o.hOld : o.hNew)}</label><label style="flex:1" ${r.same && !run ? 'hidden' : ''}><span class="lab">Dure a sett., corsa</span>${num('a_hc', run ? o.hNew : o.hOld)}</label></div>
   <p class="small muted" style="margin:4px 0 0">Al massimo, lungo escluso. Se cambi questi valori, tocca Ricalcola.</p><div class="row" style="margin-top:10px"><button class="btn sec" data-act="addre" data-id="${d.ath.id}">Ricalcola</button></div>
-  <p style="margin:16px 0 4px"><b style="color:var(--lime)">+ sedute nuove</b>${r.rebuilt ? ` · in grigio ${run ? 'la bici' : 'la corsa'}, ricalcolata` : ' · barrate quelle che diventano facili'}</p>${W.slice(0, 4).map(row).join('')}${W.length > 4 ? `<details><summary class="small">Vedi le altre ${W.length - 4} settimane</summary>${W.slice(4).map(row).join('')}</details>` : ''}
+  <p style="margin:16px 0 4px"><b style="color:var(--lime)">+ sedute nuove</b>${r.same ? ` · in grigio ${run ? 'la bici' : 'la corsa'} com'è adesso` : r.rebuilt ? ` · in grigio ${run ? 'la bici' : 'la corsa'}, ricalcolata` : ' · barrate quelle che diventano facili'}</p>${W.slice(0, 4).map(row).join('')}${W.length > 4 ? `<details><summary class="small">Vedi le altre ${W.length - 4} settimane</summary>${W.slice(4).map(row).join('')}</details>` : ''}
   ${eg ? `<p class="small muted" style="margin:10px 0 0">Esempio, ${nameOf(eg)}: ${esc(describe(eg, A.ftp, A.lthr, A.run))}</p>` : ''}
   <div class="row" style="margin-top:14px"><button class="btn" data-act="addok" data-id="${d.ath.id}">Applica al piano</button><button class="btn sec" data-act="addclose">Annulla</button></div></div>`;
 }
@@ -3228,8 +3282,8 @@ document.addEventListener('click', async e => {
     addok: async () => {
       const d = await loadAthlete(D.id), X = ui.add, r = X.res, o = X.o, run = o.sport === 'corsa', P = d.plan, q = P.params?.q || {}, ch = P.params?.choice || {}; if (!r) return;
       const cur = new Map(d.ses.map(s => [s.id, s])); if (r.update.some(u => cur.get(u.id)?.status !== 'prevista') || P.id !== X.pid) { toast('Il piano è cambiato nel frattempo: rifai l\'anteprima'); return 'keep'; }
-      if (r.rebuilt && !confirm(`Le sedute future dal ${ddmm(o.from)} vengono sostituite con il nuovo piano verso la gara. Puoi annullare. Continuare?`)) return 'keep';
-      const nh = o.hNew + o.hOld; if (nh > 3 && !confirm(`${nh} sedute dure a settimana sono molte. Applicare lo stesso?`)) return 'keep';
+      if (r.rebuilt && !r.same && !confirm(`Le sedute future dal ${ddmm(o.from)} vengono sostituite con il nuovo piano verso la gara. Puoi annullare. Continuare?`)) return 'keep';
+      const nh = o.hNew + o.hOld; if (!r.same && nh > 3 && !confirm(`${nh} sedute dure a settimana sono molte. Applicare lo stesso?`)) return 'keep';
       const G = X.info.gs ? readGoal(X.info.gq, X.info.gs, { kg: d.ath.weight }) : null; if (G?.err) { toast(G.err); return 'keep'; }
       const L = r.insert.map(s => ({ ...s, flags: { ...(s.flags || {}) } })); if (G) applyGoal({ sessions: L }, G.apply, X.info.thr || d.ath.run?.pace);
       const ins = await db.insert('sessions', L.map(s => ({ plan_id: P.id, athlete_id: D.id, date: s.date, slot: s.slot, type: s.type, week: s.week, step: s.step || 0, rec: !!s.rec, min: s.min, tss: s.tss, env: s.env || null, proto: s.proto || null, flags: s.flags || {}, variant: 'normale', status: 'prevista' })));
@@ -3288,6 +3342,7 @@ document.addEventListener('input', e => { staleAdd(e.target); if (ui.bld && e.ta
 document.addEventListener('change', e => {
   const t = e.target;
   if (['q_goal', 'q_sport', 'q_raceType'].includes(t.id)) syncQ();
+  if (['a_race', 'a_same'].includes(t.id)) $('a_keepB').hidden = !!$('a_race').value && $('a_same').value === '1';
   staleAdd(t); if (t.id === 'a_hours' && ui.add) ui.add.hTouch = true;
   if (t.id === 'a_race') { $('a_raceB').hidden = !t.value; $('a_tplB').hidden = $('a_mainB').hidden = !!t.value; const hh = { '5k': 3, '10k': 3.5, mezza: 4, maratona: 5.5, granfondo: 6, salita: 5, crono: 5, criterium: 5 }[t.value]; if (hh && !ui.add.hTouch) $('a_hours').value = hh; if ($('a_climbB')) $('a_climbB').hidden = $('a_goalB').hidden = t.value !== 'salita'; }
   if (ui.bld && t.closest?.('#bld')) {
