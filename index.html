@@ -222,7 +222,7 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.0.3';
 const APP_DATE = '26/12/2026';
 const SERVER_VERSION = '2.0.2';
 
@@ -1925,7 +1925,12 @@ function profSvg(s, ftp, h = 70) {
   const hh = p => run ? Math.min(100, Math.max(12, (p - 55) / 65 * 100)) : p / 160 * 100;
   const tot = g.reduce((a, x) => a + x.d, 0); let x = 0;
   const zc = p => run ? (p < 78 ? '#43c7e0' : p < 88 ? '#3ddc84' : p < 96 ? '#f0d43c' : p < 103 ? '#f0a23c' : '#ff5a4d') : p < 56 ? '#4a545c' : p < 76 ? '#43c7e0' : p < 91 ? '#3ddc84' : p < 106 ? '#f0d43c' : p < 121 ? '#f0a23c' : '#ff5a4d';
-  const r = g.map(it => { const p = (it.lo + it.hi) / 2, o = `<rect x="${x}" y="${100 - hh(p)}" width="${it.d}" height="${hh(p)}" fill="${zc(p)}"/>`; x += it.d; return o; }).join('');
+  /* rampa: lato alto inclinato, diviso dove cambia la zona di colore */
+  const ramp = it => {
+    const X = p => x + it.d * (p - it.lo) / (it.hi - it.lo), c = [it.lo, ...[56, 76, 91, 106, 121].filter(z => z > it.lo && z < it.hi), it.hi];
+    return c.slice(1).map((b, i) => `<polygon points="${X(c[i])},100 ${X(c[i])},${100 - hh(c[i])} ${X(b)},${100 - hh(b)} ${X(b)},100" fill="${zc((c[i] + b) / 2)}"/>`).join('');
+  };
+  const r = g.map(it => { if (it.ramp && it.hi > it.lo) { const o = ramp(it); x += it.d; return o; } const p = (it.lo + it.hi) / 2, o = `<rect x="${x}" y="${100 - hh(p)}" width="${it.d}" height="${hh(p)}" fill="${zc(p)}"/>`; x += it.d; return o; }).join('');
   return `<svg viewBox="0 0 ${tot} 100" preserveAspectRatio="none" width="100%" height="${h}" role="img" aria-label="Profilo della seduta" style="display:block;border-radius:6px;background:#0a0d10;border:1px solid var(--bd)">${r}<line x1="0" x2="${tot}" y1="${100 - hh(100)}" y2="${100 - hh(100)}" stroke="#eef2f4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" opacity=".5"/></svg>`;
 }
 const kmTxt = a => a.km ? ` · ${(+a.km).toFixed(1).replace('.', ',')} km${a.min ? ` a ${fmPace(a.min * 60 / a.km)}` : ''}` : '';
