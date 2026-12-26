@@ -222,9 +222,9 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.2.0';
 const APP_DATE = '26/12/2026';
-const SERVER_VERSION = '2.0.2';
+const SERVER_VERSION = '2.2.0';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
@@ -270,7 +270,7 @@ function othersOf(q) {
   return o;
 }
 const isHard = s => s.type === 'ALTRO' || s.type === 'PESI' ? (s.flags?.level ? s.flags.level === 'intenso' : s.type === 'ALTRO') : HARD.has(s.type);
-const nameOf = s => s.flags?.name || NOME[s.type];
+const nameOf = s => s.flags?.name || (s.flags?.vr ? titleOf(s) : NOME[s.type]);
 
 /* progressione: [ripetute, minuti] per gradino */
 const TAB = {
@@ -289,6 +289,93 @@ const st = (min, lo, hi, txt, x = {}) => ({ d: Math.round(min * 60), lo, hi, txt
 const WU = () => st(15, 50, 70, 'Riscaldamento', { ramp: true, wu: true });
 const CD = () => st(10, 45, 55, 'Defaticamento', { cd: true });
 const rep = (n, items) => ({ rep: n, items });
+/* seduta con tempo massimo (flags.cap, minuti): tra gli schemi fino al passo attuale sceglie quello con più lavoro che ci sta.
+   opts = [[ripetute, minuti]], r = recupero (null = uguale alla ripetuta) */
+function fitCap(opts, r, room) {
+  let b = null;
+  for (const [n0, m] of opts) for (let n = n0; n >= 1; n--) { const rr = r ?? m; if (n * (m + rr) > room) continue; if (!b || n * m >= b[0] * b[1]) b = [n, m]; break; }
+  if (!b) { const m = Math.min(...opts.map(o => o[1])); b = [1, Math.max(1, Math.min(m, Math.floor(room - (r ?? m))))]; }
+  return b;
+}
+
+/* progressioni per chi ha poco tempo: [ripetute, minuti, recupero, % in più]. Ogni gradino chiede qualcosa in più del precedente:
+   più lavoro, blocchi più lunghi, recuperi più corti e, quando il tempo è finito, qualche watt in più */
+const CAPT = {
+  SOGLIA: { 45: [[3, 7, 4], [2, 12, 5], [2, 14, 3], [3, 8, 3, 2], [2, 14, 3, 2], [3, 9, 2, 2], [2, 15, 2, 3]], 60: [[3, 10, 5], [3, 12, 4], [2, 18, 5], [2, 20, 5], [4, 10, 2, 1], [3, 14, 2, 1], [2, 22, 3, 2]], 75: [[3, 10, 5], [3, 12, 5], [2, 20, 5], [3, 15, 5], [2, 25, 5], [3, 18, 3], [2, 28, 4, 1]], 90: [[3, 10, 5], [3, 12, 5], [2, 20, 5], [3, 15, 5], [2, 25, 5], [3, 20, 5], [2, 32, 5]] },
+  SS: { 45: [[2, 12, 5], [3, 9, 2], [2, 15, 2], [1, 32, 3], [2, 15, 2, 2], [1, 32, 3, 2], [2, 16, 1, 3]], 60: [[2, 15, 5], [3, 12, 4], [2, 20, 5], [3, 14, 2], [2, 22, 3], [1, 45, 5], [2, 22, 3, 2]], 75: [[3, 12, 5], [3, 15, 5], [2, 25, 5], [3, 18, 3], [2, 30, 2], [1, 60, 5], [2, 30, 2, 2]], 90: [[3, 12, 5], [3, 15, 5], [2, 25, 5], [3, 20, 5], [2, 32, 5], [3, 23, 3], [2, 36, 4]] },
+  TEMPO: { 45: [[2, 13, 4], [2, 15, 2], [1, 32, 3], [2, 15, 2, 2], [1, 32, 3, 2], [2, 16, 1, 3]], 60: [[2, 20, 5], [3, 14, 2], [2, 22, 3], [1, 45, 5], [2, 22, 3, 2], [1, 45, 5, 2]], 75: [[2, 20, 5], [3, 16, 5], [2, 28, 4], [3, 19, 2], [2, 30, 2], [1, 60, 5, 1]], 90: [[2, 20, 5], [3, 20, 5], [2, 32, 5], [3, 24, 2], [2, 37, 3], [2, 37, 3, 2]] },
+  VO2: { 45: [[5, 3, 3], [4, 4, 4], [6, 3, 2.5], [5, 4, 3], [7, 3, 2], [5, 4, 3, 2], [7, 3, 2, 2]], 60: [[5, 3, 3], [5, 4, 4], [6, 4, 4], [5, 5, 5], [7, 4, 3], [6, 5, 3], [7, 4, 3, 2]], 75: [[5, 3, 3], [5, 4, 4], [6, 4, 4], [5, 5, 5], [7, 4, 4], [6, 5, 5], [7, 5, 4]] },
+  FORZA: { 45: [[3, 6, 4], [4, 5, 3], [3, 8, 3], [5, 5, 2], [3, 9, 2], [3, 9, 2, 3]], 60: [[5, 5, 4], [5, 6, 4], [4, 8, 4], [5, 7, 3], [4, 9, 3], [3, 13, 3], [4, 9, 3, 3]], 75: [[5, 5, 4], [5, 6, 4], [6, 6, 4], [5, 8, 4], [6, 8, 2.5], [4, 13, 3], [6, 8, 2.5, 3]], 90: [[5, 5, 4], [5, 6, 4], [6, 6, 4], [5, 8, 4], [6, 8, 4], [5, 11, 4], [5, 12, 4]] },
+  ANAER: { 45: [[6, 1, 4], [7, 1, 4], [8, 1, 3], [6, 1.5, 4], [7, 1.5, 3.5], [6, 2, 3.5]], 60: [[6, 1, 4], [8, 1, 4], [6, 1.5, 4], [10, 1, 4], [8, 1.5, 4], [7, 2, 4], [8, 2, 4]] },
+  CSOG: { 45: [[3, 7, 2], [3, 8, 2], [2, 13, 2], [3, 9, 1], [2, 14, 1], [2, 14, 1, 1]], 60: [[3, 8, 2], [4, 8, 2], [3, 12, 2], [2, 19, 2], [4, 10, 1], [2, 20, 2, 1]], 75: [[3, 8, 2], [4, 8, 2], [3, 12, 2], [2, 20, 2], [4, 11, 2], [3, 16, 2], [2, 26, 2]] },
+  CVO2: { 45: [[6, 2, 2], [5, 3, 3], [6, 3, 2], [5, 4, 2], [5, 4, 2, 1]], 60: [[6, 2, 2], [5, 3, 3], [6, 3, 3], [5, 4, 4], [6, 4, 3], [5, 5, 4], [6, 4, 3, 1]], 75: [[6, 2, 2], [5, 3, 3], [6, 3, 3], [5, 4, 4], [6, 4, 4], [5, 5, 5], [6, 5, 4]] },
+  CMED: { 45: [[1, 20, 3], [2, 12, 3], [1, 27, 3], [2, 13, 2], [1, 30, 3], [1, 30, 3, 1]], 60: [[1, 20, 3], [2, 15, 3], [1, 35, 3], [2, 20, 2], [1, 42, 3], [1, 45, 3], [1, 45, 3, 1]], 75: [[1, 20, 3], [2, 15, 3], [1, 35, 3], [2, 20, 3], [3, 15, 3], [1, 50, 3], [2, 28, 2]] }
+};
+/* schema della seduta con tempo massimo: room = minuti per ripetute e recuperi */
+function capSet(s, t, r0, room) {
+  const f = s.flags || {}, step = Math.max(0, s.step || 0), T = f.nov ? null : CAPT[s.type], cl = [90, 75, 60, 45].filter(c => c <= f.cap && T?.[c])[0];
+  if (cl && f.cap < 100) { const L = T[cl].length; return T[cl][step < L ? step : L - 1 - (step - L + 1) % 2]; }   /* finiti i gradini si alternano gli ultimi due */
+  let last = null;
+  for (let k = 0; k <= Math.min(step, t.length + 2); k++) {
+    const [n, m] = fitCap(t.slice(0, Math.min(k, t.length - 1) + 1), r0, room), r = r0 ?? m;
+    last = last && last[0] === n && last[1] === m ? [n, m, Math.max(1, last[2] - 1)] : [n, m, r];   /* stesso schema: recupero più corto */
+  }
+  return last;
+}
+
+/* ---------------- forme diverse della stessa seduta (flags.vr): stesso obiettivo, tempo uguale o minore, carico simile */
+const VARN = {
+  SOGLIA: { ou: 'over-under', pr: 'in crescendo' }, VO2: { t30: '30/30', py: 'piramide', t40: '40/20' }, SS: { sc: 'con scatti', pr: 'in crescendo' }, TEMPO: { pr: 'in crescendo', cad: 'cambi di cadenza' },
+  FORZA: { mix: 'forza e agilità' }, Z2: { cad: 'con agilità', on: 'ondulato' }, CSOG: { pr: 'in crescendo' }, CMED: { pr: 'in crescendo' }, CVO2: { py: 'piramide', t11: '1 minuto / 1 minuto' }
+};
+const VORD = { SOGLIA: ['', 'ou', 'pr'], VO2: ['', 't30', 'py', 't40'], SS: ['', 'sc', 'pr'], TEMPO: ['', 'pr', 'cad'], FORZA: ['', 'mix'], Z2: ['', 'cad', 'on'], CSOG: ['', 'pr'], CMED: ['', 'pr'], CVO2: ['', 'py', 't11'] };
+const vrOf = s => { const v = s.flags?.vr; return v && !s.rec && s.variant !== 'ridotta' && VARN[s.type]?.[v] ? v : null; };
+const titleOf = s => { const v = vrOf(s); return NOME[s.type] + (v && workout(s).some(x => x.vr) ? ' · ' + VARN[s.type][v] : ''); };
+const third = m => { const a = Math.floor(m / 3); return [a, Math.floor((m - a) / 2), m - a - Math.floor((m - a) / 2)]; };
+const PYR = [[2, 3, 4, 5, 4, 3, 2], [1, 2, 3, 4, 3, 2, 1], [1, 2, 3, 2, 1]];
+/* n ripetute da m minuti tra lo e hi, recupero r → blocchi della variante, oppure null se la seduta è troppo corta */
+function varBlocks(s, n, m, lo, hi, r) {
+  const v = vrOf(s); if (!v) return null; const S = n * (m + r), run = RUN.has(s.type), R = (d, x = {}) => run ? st(d, 65, 74, 'rec', x) : st(d, 45, 55, 'rec', x);
+  const B = (k, items, o) => [{ rep: k, vr: v, items, ...o }];
+  const cresc = Z => { const T = third(m); return B(n, [...T.map((d, i) => st(d, ...Z[i], null, { q: ['Parti controllato', 'Sali un poco', 'Ultima parte, la più forte'][i] })), R(r)], { what: `${m} minuti in crescendo`, say: P => `${n > 1 ? n + '×' : ''}${fm(m)} in crescendo: ${T.map((d, i) => `${fm(d)} ${P(...Z[i])}`).join(', ')}` }); };
+  if (v === 'pr' && m >= 6) return cresc(s.type === 'TEMPO' ? [[lo, lo + 4], [lo + 5, lo + 9], [lo + 10, lo + 14]] : s.type === 'CMED' ? [[lo - 2, lo], [lo + 1, lo + 3], [lo + 4, lo + 7]] : s.type === 'CSOG' ? [[lo - 2, lo], [lo + 1, lo + 3], [lo + 4, lo + 6]] : [[lo - 3, hi - 5], [lo + 1, hi - 1], [lo + 5, hi + 3]]);
+  if (v === 'ou' && m >= 6) { const c = Math.floor(m / 3), e = m - 3 * c, U = [lo - 5, hi - 6], O = [lo + 8, hi + 7], it = []; for (let i = 0; i < c; i++) it.push(st(2 + (i ? 0 : e), ...U, null, { q: 'Sotto soglia, respira' }), st(1, ...O, null, { q: 'Sopra soglia, 1 minuto' })); return B(n, [...it, R(r)], { what: `${m} minuti di over-under`, say: P => `${n > 1 ? n + '×' : ''}${fm(m)}: alterna 2' ${P(...U)} e 1' ${P(...O)}` }); }
+  if (v === 'sc' && m >= 10) { const c = Math.floor(m / 5), e = m - 5 * c, U = [lo - 1, hi - 2], O = [120, 130], it = []; for (let i = 0; i < c; i++) it.push(st(4.5 + (i ? 0 : e), ...U, null, { q: 'Sweet spot, regolare' }), st(.5, ...O, null, { q: 'Scatto, 30 secondi' })); return B(n, [...it, R(r)], { what: `${m} minuti con scatti`, say: P => `${n > 1 ? n + '×' : ''}${fm(m)} ${P(...U)}, con uno scatto di 30" ${P(...O)} ogni 5'` }); }
+  if (v === 'cad' && s.type === 'TEMPO' && m >= 10) { const c = Math.floor(m / 5), it = []; for (let i = 0; i < c; i++) { const rpm = i % 2 ? '95' : '60'; it.push(st(5 + (i === c - 1 ? m - 5 * c : 0), lo, hi, null, { rpm, q: `Da adesso cadenza ${rpm}` })); } return B(n, [...it, R(r)], { what: `${m} minuti con cambi di cadenza`, say: P => `${n > 1 ? n + '×' : ''}${fm(m)} ${P(lo, hi)}, alternando 5' a 60 rpm e 5' a 95 rpm` }); }
+  if (v === 'mix' && m >= 5) { const a = Math.round(m * 2 / 3); return B(n, [st(a, lo, hi, null, { rpm: '55', q: 'Da adesso cadenza 55, seduto' }), st(m - a, lo, hi, null, { rpm: '90', q: 'Ora cadenza 90, stessi watt' }), R(r)], { what: `${m} minuti di forza`, say: P => `${n > 1 ? n + '×' : ''}${fm(m)} ${P(lo, hi)}: ${fm(a)} a 55 rpm, poi ${fm(m - a)} a 90 rpm` }); }
+  if (v === 't30' || v === 't40') {
+    if (S < 30) return null; const f = v === 't30', on = f ? 30 : 40, rr = f ? 4 : 5, k = S >= 40 ? 3 : 2, c = Math.min(f ? 13 : 10, Math.floor((S - k * rr) / k)), Z = f ? [118, 126] : [115, 121], it = [];
+    for (let i = 1; i <= c; i++) it.push(st(on / 60, ...Z, null, { q: `Forte, ${i} di ${c}` }), st(1 - on / 60, 50, 60, 'rec', { off: true, q: 'Facile' }));
+    return B(k, [...it, R(rr)], { what: `${c} volte ${on} secondi forte`, say: P => `${k} serie da ${c}×${on}" ${P(...Z)} e ${60 - on}" facili` });
+  }
+  if (v === 'py') {
+    const T = run ? [[1, 2, 3, 4, 3, 2, 1], [1, 2, 3, 3, 2, 1], [1, 2, 3, 2, 1]] : PYR; let P0 = null, rr = 2; for (const t of T) { const W = t.reduce((a, b) => a + b, 0); if (W + t.length * 2 <= S) { P0 = t; rr = Math.min(3, Math.floor((S - W) / t.length)); break; } } if (!P0) return null;
+    const Z = d => run ? [111 - d, 115 - d] : { 1: [120, 126], 2: [116, 122], 3: [113, 118], 4: [110, 115], 5: [107, 112] }[d], top = Math.max(...P0), low = Math.min(...P0);
+    return B(1, P0.flatMap(d => [st(d, ...Z(d), null, { q: `${d} ${d > 1 ? 'minuti' : 'minuto'}, ${d === low ? 'forte' : 'regolare'}` }), R(rr)]), { each: true, what: 'piramide', say: P => { const q = d => P(...Z(d)).replace(/^a /, ''); return `piramide ${P0.join('-')} minuti: ${q(low)} nei tratti da ${low}', ${q(top)} in quello da ${top}'`; } });
+  }
+  if (v === 't11') { const c = Math.min(16, Math.floor(S / 2)); if (c < 8) return null; return B(c, [st(1, 108, 113, null, { q: 'Forte' }), R(1)], { what: '1 minuto forte', say: P => `${c}×1' ${P(108, 113)}` }); }
+  return null;
+}
+/* riscaldamento con tre allunghi (varie = true) e defaticamento in discesa */
+const WUV = min => [st(min - 5, 50, 72, 'Riscaldamento', { ramp: true, wu: true }), { rep: 3, act: true, items: [st(1 / 3, 110, 120), st(2 / 3, 50, 55, 'rec')] }, st(2, 50, 55, null, { hid: true })];
+const CDV = min => st(min, 40, 55, 'Defaticamento', { cd: true, ramp: true, down: true });
+const ACT = new Set(['SOGLIA', 'VO2', 'ANAER', 'SS', 'TEMPO', 'FORZA']);
+/* assegna le forme: la prima volta quella classica, poi si alternano. Principianti e rientro: solo quelle semplici */
+function applyVar(plan, p) {
+  if (!p.varied) return plan;
+  const easy = ['principiante', 'rientro'].includes(plan.template) || p.exp === 'meno di 1 anno', easyR = ['cprinc', 'crientro'].includes(plan.template) || p.runExp === 'meno di 1 anno', k = {};
+  plan.sessions.forEach(s => {
+    if (s.rec || !isTrain(s.type)) return; const ez = RUN.has(s.type) ? easyR : easy;
+    if (ACT.has(s.type) && !ez) s.flags = { ...(s.flags || {}), act: true };
+    let O = VORD[s.type]; if (!O || (s.type === 'Z2' && (dow(s.date) > 4 || s.flags?.spr || s.min < 45))) { fix(s); return; }
+    if (ez) O = O.filter(v => !v || ['pr', 'cad', 'on'].includes(v)); const i = k[s.type] = (k[s.type] ?? -1) + 1, v0 = O[i % O.length];
+    /* se la forma di turno non entra nella seduta, si prova la successiva */
+    if (v0) { const m0 = s.min; for (const v of [v0, ...O.filter(x => x && x !== v0)]) { const t = { ...s, flags: { ...(s.flags || {}), vr: v } }; if (minutesOf(t) <= m0 && workout(t).some(x => x.vr)) { s.flags = t.flags; break; } } } fix(s);
+  });
+  function fix(s) { if (!isRace(s.type)) { s.min = minutesOf(s); s.tss = tssOf(s); } }
+  plan.weeks.forEach((w, i) => { if (w.runMin != null) w.runMin = plan.sessions.filter(s => s.week === i && RUN.has(s.type) && !isRace(s.type)).reduce((a, s) => a + s.min, 0); });
+  return plan;
+}
 
 /* ------------------------------------------------------------ corsa: blocchi in % della velocità di soglia */
 const RTABD = { '5k': [[5, 3], [6, 3], [5, 4], [6, 4]], '10k': [[4, 6], [5, 6], [4, 8], [3, 10]], mezza: [[3, 10], [4, 10], [3, 15], [2, 20], [2, 25]], maratona: [[2, 20], [3, 15], [2, 30], [3, 20], [2, 40]] };
@@ -311,9 +398,15 @@ function runWorkout(s) {
   if (red && s.type === 'CSAL') return easy(35);
   let [n, m] = s.rec ? RRED[s.type] : t[clamp(s.step || 0, 0, t.length - 1)];
   const I = s.type === 'CGARA' ? [RGP[f.dist] || RGP['10k'], (RGP[f.dist] || RGP['10k']).map(x => x - 6), 3] : RINT[s.type];
+  let wu = 12, cd = 8, r = I[2] ?? m, up = 0;
+  if (f.cap) {
+    if (s.rec) { if (20 + n * (m + r) > f.cap) { [n, m] = fitCap([[n, m]], I[2], f.cap - 15); r = I[2] ?? m; } } else { [n, m, r, up = 0] = capSet(s, t, I[2], f.cap - 15); }
+    if (20 + (n === 1 ? m : n * (m + r)) > f.cap) { wu = 10; cd = 5; }
+  }
   if (red) n = Math.max(1, Math.ceil(n * .6));
-  const [lo, hi] = I[red ? 1 : 0], r = I[2] ?? m, w = st(m, lo, hi, s.type === 'CSAL' ? 'in salita, forte ma controllato' : null);
-  return [st(12, 70, 80, null, { wu: true }), n === 1 ? w : rep(n, [w, st(r, 65, 74, 'rec')]), st(8, 66, 74, null, { cd: true })];
+  const [lo, hi] = I[red ? 1 : 0].map(v => v + (red ? 0 : up)), w = st(m, lo, hi, s.type === 'CSAL' ? 'in salita, forte ma controllato' : null);
+  const vb = varBlocks(s, n, m, lo, hi, n === 1 ? 0 : r); if (vb) { if (n === 1) vb.forEach(b => b.items = b.items.filter(x => x.d > 0)); return [st(wu, 70, 80, null, { wu: true }), ...vb, st(cd, 66, 74, null, { cd: true })]; }
+  return [st(wu, 70, 80, null, { wu: true }), n === 1 ? w : rep(n, [w, st(r, 65, 74, 'rec')]), st(cd, 66, 74, null, { cd: true })];
 }
 /* passo (secondi al km) da una % della velocità di soglia */
 const paceAt = (thr, pct) => thr * 100 / pct;
@@ -343,6 +436,11 @@ function workout(s, ftp = 250) {
     case 'Z2':
       if (red) return [st(45, 50, 65, 'Z1-Z2 agile')];
       if (f.spr && min >= 45) { const a = (min - 30) / 2; return [st(10, 50, 60), st(a, 56, 75), rep(6, [st(.5, 150, 170, 'forte'), st(2, 50, 55)]), st(a, 56, 75), st(5, 50, 55)]; }
+      if (vrOf(s) && min >= 45) {
+        const cad = f.vr === 'cad', c = Math.floor((min - 15) / (cad ? 10 : 12)), e = min - 15 - c * (cad ? 10 : 12), it = [];
+        for (let i = 0; i < c; i++) it.push(...(cad ? [st(7 + (i ? 0 : e), 56, 75, null, { q: 'Cadenza libera' }), st(3, 56, 75, null, { rpm: '100', q: 'Cadenza 100, busto fermo' })] : [st(8 + (i ? 0 : e), 58, 66, null, { q: 'Parte facile' }), st(4, 70, 75, null, { q: 'Parte alta della Z2' })]));
+        return [st(10, 50, 60), { rep: 1, vr: f.vr, soft: true, items: it, what: '', say: P => cad ? `${fm(min - 15)} ${P(56, 75)}, con 3' a 100 rpm ogni 10'` : `${fm(min - 15)} a onde: 8' ${P(58, 66)} e 4' ${P(70, 75)}` }, st(5, 50, 55)];
+      }
       return [st(10, 50, 60), st(min - 15, 56, 75), st(5, 50, 55)];
     case 'LUNGO':
       if (red) return [st(min, 56, 65, 'Z2 bassa')];
@@ -365,7 +463,15 @@ function workout(s, ftp = 250) {
   if (s.rec) [n, m, lo, hi, r] = REC[s.type];
   else { [n, m] = t[clamp(s.step || 0, 0, t.length - 1)];[lo, hi] = INT[s.type][red ? 1 : 0]; r = INT[s.type][2] ?? m; }
   const x = s.type === 'FORZA' ? { rpm: '55' } : {};
-  return [WU(), rep(n, [st(m, lo, hi, null, x), st(r, 45, 55, 'rec')]), CD()];
+  if (f.cap && !s.rec) { let up = 0; [n, m, r, up = 0] = capSet(s, t, INT[s.type][2], f.cap - 10); if (!red) { lo += up; hi += up; } }
+  const vb = varBlocks(s, n, m, lo, hi, r), main = vb || [rep(n, [st(m, lo, hi, null, x), st(r, 45, 55, 'rec')])], act = f.act && !red && !s.rec, wuX = min => act ? WUV(min) : [{ ...WU(), d: min * 60 }], cdX = min => act ? CDV(min) : { ...CD(), d: min * 60 };
+  if (f.cap && 25 + n * (m + r) > f.cap) {
+    /* poco tempo: riscaldamento di 10 minuti; l'ultimo recupero fa già da defaticamento */
+    if (s.rec) [n, m] = fitCap([[n, m]], r, f.cap - 10);
+    const cd = Math.min(10, f.cap - 10 - n * (m + r));
+    return [...wuX(10), ...(s.rec ? [rep(n, [st(m, lo, hi, null, x), st(r, 45, 55, 'rec')])] : main), ...(cd >= 1 ? [cdX(Math.floor(cd))] : [])];
+  }
+  return [...wuX(15), ...main, cdX(10)];
 }
 const flat = items => items.flatMap(it => it.rep ? Array.from({ length: it.rep }, () => flat(it.items)).flat() : [it]);
 const minutesOf = s => { if (isRace(s.type)) return s.min || 240; if (!isTrain(s.type)) return s.min || 60; return Math.round(flat(workout(s)).reduce((a, x) => a + x.d, 0) / 60); };
@@ -386,7 +492,8 @@ function describeRun(s, run) {
   const r5 = (x, p) => p < 88 ? Math.round(x / 5) * 5 : x;
   const P = x => { if (/tutta/.test(x.txt || '')) return x.txt; const m = (x.lo + x.hi) / 2; if (/salita|allungo/.test(x.txt || '')) return `${fm(x.d / 60)} ${x.txt}`; return `${fm(x.d / 60)} ${thr ? `a ${fmPace(r5(paceAt(thr, x.hi), x.hi))}-${fmPace(r5(paceAt(thr, x.lo), x.lo))} /km` : runFeel(m)}`; };
   const H = x => { const h = hr && x.d >= 480 && !/tutta|salita/.test(x.txt || '') && runHr((x.lo + x.hi) / 2); return h ? ` · FC ${Math.round(hr * h[0] / 100)}-${Math.round(hr * h[1] / 100)}` : ''; };
-  let t = workout(s).map(it => it.rep ? `${it.rep}×${P(it.items[0])}${H(it.items[0])}, rec. ${it.items[1].d < 60 ? it.items[1].d + '"' : fm(it.items[1].d / 60)} piano` : it.wu ? `risc. ${fm(it.d / 60)}` : it.cd ? `defat. ${fm(it.d / 60)}` : P(it) + H(it) + (it.txt && !/tutta/.test(it.txt) ? ` (${it.txt})` : '')).join(' · ');
+  const PV = (lo, hi) => thr ? `a ${fmPace(r5(paceAt(thr, hi), hi))}-${fmPace(r5(paceAt(thr, lo), lo))}` : `(${runFeel((lo + hi) / 2)})`, rcV = it => { const r = it.items.filter(x => x.txt === 'rec').pop(); return r ? `, rec. ${fm(r.d / 60)} piano` : ''; };
+  let t = workout(s).map(it => it.vr ? it.say(PV) + (thr ? ' /km' : '') + rcV(it) : it.rep ? `${it.rep}×${P(it.items[0])}${H(it.items[0])}, rec. ${it.items[1].d < 60 ? it.items[1].d + '"' : fm(it.items[1].d / 60)} piano` : it.wu ? `risc. ${fm(it.d / 60)}` : it.cd ? `defat. ${fm(it.d / 60)}` : P(it) + H(it) + (it.txt && !/tutta/.test(it.txt) ? ` (${it.txt})` : '')).join(' · ');
   const km = kmOf(s, thr); if (km) t += ` · circa ${km >= 10 ? Math.round(km) : km.toFixed(1).replace('.', ',')} km`;
   if (s.type === 'CTEST' && s.variant !== 'ridotta') t += '. Percorso piatto. Passo di soglia = passo medio dei 30\', FC di soglia = media degli ultimi 20\'';
   return t;
@@ -407,7 +514,9 @@ function describe(s, ftp, lthr, run) {
   const one = (x, main) => x.txt && /tutta/.test(x.txt) ? x.txt : `${fm(x.d / 60)} a ${W(x.lo, x.hi)}${main || x.d >= 1200 ? H(x.lo, x.hi) : ''}${x.rpm ? ` a ${x.rpm} rpm` : ''}${x.txt && !x.wu && !x.cd && x.txt !== 'rec' ? ` (${x.txt})` : ''}`;
   const its = workout(s, ftp); const parts = [];
   for (const it of its) {
-    if (it.rep) { const [a, b] = it.items; parts.push(`${it.rep}×${one(a, true).replace(/ \(.*\)$/, '')}${b ? `, rec. ${fm(b.d / 60)}` : ''}`); }
+    if (it.hid || it.act) { if (it.act) parts[parts.length - 1] = `risc. ${fm(its[0].d / 60 + 5)} con 3 allunghi`; continue; }
+    if (it.vr) { const r = it.items.filter(x => x.txt === 'rec' && !x.off).pop(); parts.push(it.say((lo, hi) => `a ${W(lo, hi)}`) + (r ? `, rec. ${fm(r.d / 60)}` : '')); }
+    else if (it.rep) { const [a, b] = it.items; parts.push(`${it.rep}×${one(a, true).replace(/ \(.*\)$/, '')}${b ? `, rec. ${fm(b.d / 60)}` : ''}`); }
     else if (it.wu) parts.push(`risc. ${fm(it.d / 60)}`);
     else if (it.cd) parts.push(`defat. ${fm(it.d / 60)}`);
     else parts.push(one(it));
@@ -427,6 +536,12 @@ function bikeSteps(s, ftp) {
   const L = [], K = { SOGLIA: 'a soglia', VO2: 'VO2max', SS: 'sweet spot', TEMPO: 'a ritmo gara', FORZA: 'di forza', ANAER: 'anaerobico', OPEN: 'di apertura', TEST: 'di attivazione' };
   for (const it of workout(s, ftp)) {
     if (!it.rep) { const free = /a tutta/.test(it.txt || ''); L.push({ ...it, free, work: free, what: free ? `${minTxt(it.d)} a tutta` : '' }); continue; }
+    if (it.act) { for (let k = 1; k <= 3; k++) it.items.forEach((x, j) => L.push({ ...x, vq: j ? null : `Allungo ${k} di 3` })); continue; }
+    if (it.vr) {
+      const N = it.each ? it.items.filter(x => x.txt !== 'rec').length : it.rep; let e = 0;
+      for (let k = 1; k <= it.rep; k++) it.items.forEach((x, j) => { const rc = x.txt === 'rec' && !x.off, hd = !rc && (it.each || j === 0); if (it.each && hd) e++; L.push({ ...x, vq: rc ? null : x.q, rest: rc, vfirst: hd && !it.soft, k: it.each ? e : k, n: N, vwhat: it.each ? x.q : it.what }); });
+      continue;
+    }
     const top = Math.max(...it.items.map(x => x.lo));
     for (let k = 1; k <= it.rep; k++) it.items.forEach(x => {
       const work = x.lo === top, free = /a tutta|^forte$/.test(x.txt || ''), sprint = free && x.d <= 30;
@@ -437,7 +552,8 @@ function bikeSteps(s, ftp) {
 }
 function cuesOf(x, next) {
   const c = [], at = (t, m) => { if (t > 0 && t < x.d && !c.some(y => Math.abs(y[0] - t) < 8)) c.push([t, m]); }, num = x.n > 1 ? `Ripetuta ${x.k} di ${x.n}: ` : '';
-  if (x.sprint) { c.push([0, 'Sprint, a tutta']); if (x.d >= 30) at(x.d - 10, 'Ancora 10 secondi'); }
+  if (x.vq) c.push([0, (x.vfirst ? num : '') + (x.vfirst && num ? x.vq[0].toLowerCase() + x.vq.slice(1) : x.vq)]);
+  else if (x.sprint) { c.push([0, 'Sprint, a tutta']); if (x.d >= 30) at(x.d - 10, 'Ancora 10 secondi'); }
   else if (x.free) {
     c.push([0, x.d >= 600 ? 'Via. Parti controllato, è lunga' : x.d >= 240 ? 'Via. Forte ma regolare' : 'Via, a tutta']);
     if (x.d >= 1200) at(300, 'Primi 5 minuti fatti, tieni questo sforzo');
@@ -448,9 +564,11 @@ function cuesOf(x, next) {
     c.push([0, x.rpm ? `${num}da adesso cadenza ${x.rpm}, seduto` : `${num}${x.what}`]);
     if (x.d >= 480) at(x.d / 2, x.rpm ? `Metà fatta, tieni la cadenza a ${x.rpm}` : 'Metà fatta, pedalata regolare');
     at(x.d >= 180 ? x.d - 30 : x.d - 10, x.d >= 180 ? 'Ultimi 30 secondi' : 'Ultimi 10 secondi');
-  } else if (x.ramp || x.txt === 'Riscaldamento') c.push([0, 'Riscaldamento, sali piano']);
+  } else if (x.wu || x.txt === 'Riscaldamento') c.push([0, 'Riscaldamento, sali piano']);
   else if (x.cd || x.txt === 'Defaticamento') c.push([0, 'Defaticamento, pedala sciolto. Ottimo lavoro']);
   else if (x.rest) c.push([0, 'Recupero, pedala agile']);
+  if (next?.vfirst && !x.vq) { const w = `${next.n > 1 ? `ripetuta ${next.k} di ${next.n}, ` : ''}${next.vwhat}`; if (x.d >= 60) at(x.d - 20, `Tra 20 secondi: ${w}`); else if (x.d >= 25) at(x.d - 10, `Preparati: ${w}`); }
+  if (x.vq && next?.vq && x.d >= 60 && !x.wu) at(x.d - 10, `Tra 10 secondi: ${next.vq[0].toLowerCase()}${next.vq.slice(1)}`);
   if (next?.work) {
     const gear = next.free ? ' Prepara un rapporto duro' : next.rpm ? ` Cadenza ${next.rpm}` : '', w = `${next.n > 1 && !next.sprint && !next.free ? `ripetuta ${next.k} di ${next.n}, ` : ''}${next.what}${gear ? '.' + gear : ''}`;
     if (next.free && x.d >= 180) at(x.d - 60, `Tra 1 minuto: ${w}`);
@@ -465,7 +583,7 @@ function toIntervals(s, ftp) {
     /* "testo secondi^testo <!> durata bersaglio". freeride spegne l'ERG su Zwift e MyWhoosh */
     const L = bikeSteps(s, ftp);
     return L.map((x, i) => {
-      const c = cuesOf(x, L[i + 1]), t0 = c[0]?.[0] === 0 ? c.shift()[1] : c.length ? 'Pedala regolare' : '', tgt = x.free ? 'freeride' : `${x.ramp ? 'ramp ' : ''}${x.lo === x.hi ? x.lo : `${x.lo}-${x.hi}`}%${x.rpm ? ` ${x.rpm}rpm` : ''}`;
+      const c = cuesOf(x, L[i + 1]), t0 = c[0]?.[0] === 0 ? c.shift()[1] : c.length ? 'Pedala regolare' : '', tgt = x.free ? 'freeride' : `${x.ramp ? 'ramp ' : ''}${x.lo === x.hi ? x.lo : x.down ? `${x.hi}-${x.lo}` : `${x.lo}-${x.hi}`}%${x.rpm ? ` ${x.rpm}rpm` : ''}`;
       const txt = c.length ? `${t0} ${c.map(([t, m]) => `${Math.round(t)}^${m}`).join(' ')} <!> ` : t0 ? (/\d/.test(t0) ? `${t0} <!> ` : `${t0} `) : '';
       return `- ${txt}${dur(x.d)} ${tgt}`;
     }).join('\n');
@@ -634,10 +752,50 @@ function generatePlan(p, ch) {
     days.forEach((list, d) => { if (i === 0 && d < off) return; list.forEach(s => sessions.push({ ...s, date: addDays(w.start, d), week: i, proto: p.proto || 'c20', min: s.min || minutesOf({ ...s, proto: p.proto }) })); });
   });
   sessions.forEach(s => { s.min = isTrain(s.type) && !isRace(s.type) ? minutesOf(s) : s.min; s.tss = tssOf(s); });
-  return { start: p.start, end: addDays(start, N * 7 - 1), template: tpl, focus: ch.focus, cycle: c, weeks, sessions };
+  return applyVar(applyCaps({ start: p.start, end: addDays(start, N * 7 - 1), template: tpl, focus: ch.focus, cycle: c, weeks, sessions }, p), p);
 }
 
 const ORD = { M: 0, P: 1, S: 2 };
+/* tempo massimo per seduta: p.maxWk lunedì-venerdì, p.maxWe sabato e domenica (0 = nessun limite).
+   Restano interi gara, test e il lungo nel giorno scelto dalla persona. In bici il tempo tolto in settimana passa ai fondi, entro limiti prudenti */
+function dayCap(p, date, type) {
+  const d = dow(date), wk = d < 5; if (wk && ((type === 'LUNGO' && +p.long === d) || (type === 'CL' && +p.runLong === d))) return 0;
+  return +(wk ? p.maxWk : p.maxWe) || 0;
+}
+function applyCaps(plan, p) {
+  if (!(+p.maxWk || +p.maxWe)) return plan;
+  /* gradini in fila per ogni tipo di seduta: le settimane di test non ne consumano; se un tipo torna due volte in settimana, la seconda è un gradino sotto */
+  if (plan.template !== 'mantenimento' && plan.template !== 'cforma') { const k = {}; plan.weeks.forEach((w, i) => { const seen = {}; plan.sessions.filter(s => s.week === i && !s.rec && isTrain(s.type) && !isRace(s.type) && !FREEMIN.has(s.type) && !TESTS.has(s.type) && !['OPEN', 'CATT'].includes(s.type)).forEach(s => { if (seen[s.type] == null) { seen[s.type] = k[s.type] = (k[s.type] ?? -1) + 1; s.step = seen[s.type]; } else s.step = Math.max(0, seen[s.type] - 1); }); }); }
+  plan.weeks.forEach((w, i) => {
+    const S = plan.sessions.filter(s => s.week === i && isTrain(s.type) && !isRace(s.type)), rm0 = w.runMin; let lost = 0;
+    S.forEach(s => {
+      const c = dayCap(p, s.date, s.type); if (!c) return; const m0 = s.min; s.flags = { ...(s.flags || {}), cap: c };
+      if (FREEMIN.has(s.type)) s.min = Math.min(s.min, c); else if (!TESTS.has(s.type)) s.min = minutesOf(s);
+      if (BIKE.has(s.type)) lost += m0 - s.min;
+    });
+    if (lost >= 15 && !w.rec && w.kind !== 'taper' && w.kind !== 'rientro') {
+      const grow = (s, top) => { const c = dayCap(p, s.date, s.type), a = Math.max(0, Math.min(lost, (c ? Math.min(c, top) : top) - s.min)), k = c && s.min + a >= c ? a : Math.floor(a / 15) * 15; s.min += k; lost -= k; };
+      const Z = S.filter(s => s.type === 'Z2'), wk = s => dow(s.date) < 5;
+      Z.filter(wk).forEach(s => grow(s, 90)); Z.filter(s => !wk(s)).forEach(s => grow(s, Math.min(150, s.min * 1.5)));
+      S.filter(s => s.type === 'LUNGO').forEach(s => grow(s, Math.min(300, s.min * 1.2)));
+    }
+    /* la corsa non deve mai superare i minuti previsti dalla crescita graduale: l'eventuale eccesso si toglie dalle corse facili, poi dal lungo */
+    if (rm0 != null) { let x = S.filter(s => RUN.has(s.type)).reduce((a, s) => a + s.min, 0) - rm0; for (const [t, lo] of [['CF', 20], ['CL', 30]]) S.filter(s => s.type === t).forEach(s => { const c = Math.max(0, Math.min(x, s.min - lo)); s.min -= c; x -= c; });
+      S.filter(s => RUN.has(s.type) && !FREEMIN.has(s.type) && !TESTS.has(s.type) && !s.rec).forEach(s => { while (x > 5 && s.step > 0) { const m = minutesOf(s); s.step--; const d = m - minutesOf(s); if (d < 0) { s.step++; break; } x -= d; } }); }
+    S.forEach(s => { s.min = minutesOf(s); s.tss = tssOf(s); });
+    if (w.runMin != null) w.runMin = S.filter(s => RUN.has(s.type)).reduce((a, s) => a + s.min, 0);
+  });
+  return plan;
+}
+/* spiegazioni per la proposta */
+function capReasons(q, hours) {
+  const R = [], k = +q.maxWk || 0, e = +q.maxWe || 0; if (!k && !e) return R;
+  R.push([k ? `Da lunedì a venerdì al massimo ${k} minuti a seduta` : '', e ? `${k ? 'nel' : 'Nel'} fine settimana al massimo ${e} minuti` : ''].filter(Boolean).join(', ') + '. Le sedute dure sono adattate al tempo; i test restano interi, circa un\'ora o poco più.');
+  const bk = q.sport === 'corsa' ? [] : q.days || [], rn = !q.sport || q.sport === 'bici' ? [] : q.runDays || [], lim = (d, long) => d < 5 && d !== +long ? k || 120 : d === +long ? (d < 5 ? 240 : e || 240) : e || 120;
+  const top = (bk.reduce((a, d) => a + lim(+d, q.long), 0) + rn.reduce((a, d) => a + Math.min(+d === +q.runLong ? 150 : 70, lim(+d, q.runLong)), 0)) / 60;
+  if (top + .5 < hours) R.push(`Con questi giorni e questi limiti si arriva al massimo a circa ${Math.round(top * 2) / 2} ore, non a ${hours}: per farne di più serve un giorno in più o più tempo nel fine settimana.`.replace(/(\d)\.5/g, '$1,5'));
+  return R;
+}
 function finishDays(ses, w) {
   ses.forEach(day => { if (day.length > 1) day.forEach(s => { if (!s.slot) s.slot = 'M'; }); day.forEach(s => { s.slot = s.slot || 'P'; s.rec = !!w.rec; if (s.step == null) s.step = w.steps?.[s.type] ?? w.step; s.flags = s.flags || {}; }); day.sort((a, b) => ORD[a.slot] - ORD[b.slot]); });
   return ses;
@@ -899,7 +1057,7 @@ function generateMulti(p, ch) {
     ses.forEach((l, d) => l.forEach(s => { const x = { ...s, date: addDays(w.start, d), week: i, proto: p.proto || 'c20' }; x.rec = !!s.rec || x.rec; x.min = isRace(x.type) ? x.min : isTrain(x.type) ? minutesOf(x) : x.min || 60; x.tss = tssOf(x); if (RUN.has(x.type) && !isRace(x.type)) rm += x.min; sessions.push(x); }));
     w.runMin = rm; if (!rec && !taper && !pre) peak = Math.max(peak, Math.min(rm, peak ? peak * growth : rm));
   }
-  return { start: p.start, end: addDays(start, N * 7 - 1), template: ch.template, focus: ch.focus, cycle: c, weeks, sessions };
+  return applyVar(applyCaps({ start: p.start, end: addDays(start, N * 7 - 1), template: ch.template, focus: ch.focus, cycle: c, weeks, sessions }, p), p);
 }
 
 /* cambio di punto debole nella corsa, dopo nuovi tempi: stessa logica della bici */
@@ -982,11 +1140,32 @@ function matchDay(sessions, acts) {
    Confronta le ripetute dell'attività (intervalli di Intervals.icu) con il bersaglio della seduta. */
 const EXEC_TYPES = new Set(['SOGLIA', 'VO2', 'SS', 'TEMPO', 'FORZA', 'ANAER', 'CSOG', 'CVO2', 'CMED', 'CGARA']);
 const ivV = x => x.average_speed ?? (x.distance && ivT(x) ? x.distance / ivT(x) : null);
-function execRun(s, thr, intervals) {
+/* sedute con forma diversa: l'orologio può dividere ogni pezzo o unire tutto il blocco. Si provano entrambe le letture e si tiene la migliore */
+function varTgt(s, ftp) {
+  const sub = [], blk = []; let id = 0, any = false;
+  workout(s, ftp).forEach(it => { if (!it.vr || it.soft) return; any = true;
+    for (let k = 0; k < it.rep; k++) { let w = [], tot = 0; const flush = () => { if (!w.length) return; const d = w.reduce((a, x) => a + x.d, 0), av = q => w.reduce((a, x) => a + x[q] * x.d, 0) / d; blk.push({ d, lo: av('lo'), hi: av('hi'), blk: id++ }); w = []; tot = 0; };
+      it.items.forEach(x => { if (x.txt === 'rec' && !x.off) flush(); else { w.push(x); if (!x.off) sub.push({ ...x, blk: id }); } }); flush(); void tot; } });
+  return any ? { sub, blk } : null;
+}
+function foldReps(e, sub, blk, run) {
+  const reps = blk.map(b => { const R = e.reps.filter((_, i) => sub[i].blk === b.blk), ok = R.filter(r => r.w != null), d = ok.reduce((a, r) => a + r.dur, 0), av = q => Math.round(R.reduce((a, r) => a + r[q], 0) / R.length);
+    if (ok.length < R.length / 2) return { ...(run ? { pace: 1, st: 'miss' } : {}), lo: av('lo'), hi: av('hi'), target: b.d, w: null, dur: 0, score: 0 };
+    const o = { lo: av('lo'), hi: av('hi'), target: R.reduce((a, r) => a + (r.target || r.dur || 0), 0), w: Math.round(ok.reduce((a, r) => a + r.w * r.dur, 0) / d), dur: d, score: av('score') }; if (run) { o.pace = 1; const c = q => ok.filter(r => r.st === q).length; o.st = c('low') > ok.length / 2 ? 'low' : c('high') > ok.length / 2 ? 'high' : 'ok'; } return o; });
+  return { reps, score: Math.round(reps.reduce((a, r) => a + r.score, 0) / reps.length) };
+}
+function execVar(s, ftp, thr, intervals) {
+  const T = varTgt(s, ftp); if (!T) return undefined; const run = RUN.has(s.type), f = t => run ? execRun(s, thr, intervals, t) : execScore(s, ftp, intervals, thr, t), B = f(T.blk), a = f(T.sub); if (!a && !B) return null;
+  const A = a && { ...a, ...foldReps(a, T.sub, T.blk, run) }, r = !B || (A && A.score >= B.score) ? A : B, miss = r.reps.filter(x => x.w == null).length;
+  if (r === A) r.note = miss ? `${miss} ${miss > 1 ? 'blocchi non trovati' : 'blocco non trovato'}` : r.score >= 85 ? 'Blocchi nel bersaglio' : 'Qualche tratto fuori dal bersaglio';
+  return { score: r.score, note: r.note, reps: r.reps };
+}
+function execRun(s, thr, intervals, over) {
   if (!thr || !Array.isArray(intervals) || !intervals.length) return null;
-  const tgt = []; workout(s).forEach(it => { if (it.rep) for (let k = 0; k < it.rep; k++) tgt.push(it.items[0]); else if (!it.wu && !it.cd) tgt.push(it); }); if (!tgt.length) return null;
-  const V = 1000 / thr, L = intervals.slice().sort((a, b) => (a.start_index ?? a.start_time ?? 0) - (b.start_index ?? b.start_time ?? 0)).filter(x => ivV(x) > 0 && ivT(x) >= tgt[0].d * .4);
-  let work = L.filter(x => x.type === 'WORK'); const lo0 = tgt[0].lo; if (work.length < tgt.length * .6) work = L.filter(x => ivV(x) / V * 100 >= lo0 - 9);
+  if (!over) { const v = execVar(s, null, thr, intervals); if (v !== undefined) return v; }
+  const tgt = over || []; if (!over) workout(s).forEach(it => { if (it.rep) for (let k = 0; k < it.rep; k++) tgt.push(it.items[0]); else if (!it.wu && !it.cd) tgt.push(it); }); if (!tgt.length) return null;
+  const V = 1000 / thr, L = intervals.slice().sort((a, b) => (a.start_index ?? a.start_time ?? 0) - (b.start_index ?? b.start_time ?? 0)).filter(x => ivV(x) > 0 && ivT(x) >= Math.min(...tgt.map(t => t.d)) * .4);
+  let work = L.filter(x => x.type === 'WORK'); const lo0 = Math.min(...tgt.map(t => t.lo)); if (work.length < tgt.length * .6) work = L.filter(x => ivV(x) / V * 100 >= lo0 - 9);
   const reps = tgt.map((t, i) => { const a = work[i], lo = Math.round(paceAt(thr, t.lo)), hi = Math.round(paceAt(thr, t.hi)); if (!a) return { pace: 1, lo, hi, w: null, st: 'miss', score: 0 };
     const p = ivV(a) / V * 100, dur = ivT(a), stt = p < t.lo - 1 ? 'low' : p > t.hi + 1.5 ? 'high' : 'ok', ps = stt === 'ok' ? 100 : stt === 'low' ? Math.max(0, 100 - (t.lo - p) * 6) : Math.max(60, 100 - (p - t.hi) * 4);
     return { pace: 1, lo, hi, w: Math.round(1000 / ivV(a)), dur, st: stt, score: Math.round(ps * .7 + Math.min(1, dur / t.d) * 30) }; });
@@ -996,16 +1175,17 @@ function execRun(s, thr, intervals) {
 const ivW = x => x.average_watts ?? x.avg_watts ?? x.icu_average_watts ?? null;
 const ivT = x => x.moving_time ?? x.elapsed_time ?? ((x.end_time ?? 0) - (x.start_time ?? 0));
 const ivHR = x => x.average_heartrate ?? x.avg_hr ?? null;
-function execScore(s, ftp, intervals, thr) {
+function execScore(s, ftp, intervals, thr, over) {
   if (RUN.has(s.type)) return EXEC_TYPES.has(s.type) ? execRun(s, thr, intervals) : null;
   if (!EXEC_TYPES.has(s.type) || !ftp || !Array.isArray(intervals) || !intervals.length) return null;
-  const tgt = []; workout(s, ftp).forEach(it => { if (it.rep) for (let k = 0; k < it.rep; k++) it.items.filter(x => x.txt !== 'rec' && x.lo > 60).forEach(x => tgt.push(x)); });
+  if (!over) { const v = execVar(s, ftp, thr, intervals); if (v !== undefined) return v; }
+  const tgt = over || []; if (!over) workout(s, ftp).forEach(it => { if (it.rep && !it.act) for (let k = 0; k < it.rep; k++) it.items.filter(x => x.txt !== 'rec' && x.lo > 60).forEach(x => tgt.push(x)); });
   if (!tgt.length) return null;
   const sorted = intervals.slice().sort((a, b) => (a.start_index ?? a.start_time ?? 0) - (b.start_index ?? b.start_time ?? 0));
   let work = sorted.filter(x => x.type === 'WORK' && ivW(x));
   const minLo = Math.min(...tgt.map(t => t.lo)), minD = Math.min(...tgt.map(t => t.d));
   if (work.length < tgt.length * .6) work = sorted.filter(x => ivW(x) >= ftp * minLo / 100 * .85 && ivT(x) >= minD * .5);
-  work = work.filter(x => ivT(x) >= minD * .4);
+  work = work.filter(x => ivT(x) >= minD * (over ? .75 : .4));   /* così gli allunghi del riscaldamento restano fuori */
   const reps = tgt.map((t, i) => {
     const a = work[i]; const lo = Math.round(ftp * t.lo / 100), hi = Math.round(ftp * t.hi / 100);
     if (!a) return { lo, hi, target: t.d, w: null, dur: 0, score: 0 };
@@ -1347,7 +1527,7 @@ async function pushToday(db, iv, ath, ses, today) {
   const go = ses.filter(s => mine(s) && s.date === today && s.status === 'prevista' && isTrain(s.type) && !isRace(s.type));
   const ev = [];
   for (const s of go) {
-    const body = { category: 'WORKOUT', start_date_local: `${today}T00:00:00`, type: RUN.has(s.type) ? 'Run' : 'Ride', name: `C11 · ${NOME[s.type]}${s.variant === 'ridotta' ? ' (ridotta)' : ''}`, description: toIntervals(s, ath.ftp), moving_time: (s.min || 60) * 60, external_id: `c11-${s.id}` };
+    const body = { category: 'WORKOUT', start_date_local: `${today}T00:00:00`, type: RUN.has(s.type) ? 'Run' : 'Ride', name: `C11 · ${titleOf(s)}${s.variant === 'ridotta' ? ' (ridotta)' : ''}`, description: toIntervals(s, ath.ftp), moving_time: (s.min || 60) * 60, external_id: `c11-${s.id}` };
     const h = hash(JSON.stringify(body)); if (s.push_hash === h && s.pushed_date === today) continue;
     ev.push({ s, body, h });
   }
@@ -1577,6 +1757,7 @@ async function makeDemo() {
     if (p.run) await db.insert('run_history', [{ athlete_id: p.id, date: start, pace: p.run.pace, lthr: p.run.lthr, source: 'questionario' }]);
     const iv = ivs[p.id] = fakeIntervals();
     for (let i = 40; i > 0; i--) { const d = addDays(start, -i); iv.night(d, R() < .7 ? 'buona' : 'media', R); if (p.preRun && i % 2) iv.extra(d, 'Run', Math.round(p.preRun * p.run.pace * 1.22 / 60), Math.round(p.preRun * 6), p.preRun); else if (p.ftp && R() < .5) iv.extra(d, 'VirtualRide', 60 + Math.round(R() * 30), 50 + Math.round(R() * 30)); }
+    p.q.varied = true;
     const multi = p.q.sport && p.q.sport !== 'bici', ch = multi ? chooseMulti(p.q, { ftp: p.ftp, run: p.run }, null, start) : chooseTemplate(p.q, { ftp: p.ftp, pp: p.pp }, null, start);
     const plan = (multi ? generateMulti : generatePlan)({ ...p.q, start, ftp: p.ftp, run: p.run, proto: 'c20' }, ch);
     const [pl] = await db.insert('plans', [{ athlete_id: p.id, template: plan.template, focus: plan.focus, cycle: plan.cycle, start_date: plan.start, end_date: plan.end, params: { q: p.q, choice: ch }, weeks: plan.weeks, reasons: ch.reasons, status: 'attivo', created_by: 'C' }]);
@@ -1832,6 +2013,7 @@ function checkQ(q) {
 const secTimes = q => Object.fromEntries(Object.entries(q.times || {}).map(([k, t]) => [k, parseTime(t)]).filter(x => x[1]));
 /* dal tempo più vicino all'ora di gara, il più adatto a stimare la soglia */
 const paceFromTimes = t => { const l = Object.entries(t).sort((a, b) => Math.abs(Math.log(a[1] / 3600)) - Math.abs(Math.log(b[1] / 3600)))[0]; return l ? thrFromRace(RDIST[l[0]], l[1]) : null; };
+const CAPS = l => [['0', 'Nessun limite'], ...l.map(m => [String(m), m < 60 ? `${m} minuti` : fmMin(m)])];
 function qForm(q, act, extra = '') {
   const ch = (n, arr) => `<div class="days7">${GG.map((g, i) => `<label>${g}<input type="checkbox" name="${n}" value="${i}" ${(arr || []).includes(i) ? 'checked' : ''}></label>`).join('')}</div>`;
   const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(v ?? '') === String(k) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -1845,6 +2027,9 @@ function qForm(q, act, extra = '') {
     <div class="row" id="q_raceB" ${isRunRace(q.raceType) || q.sport === 'corsa' ? 'hidden' : ''}><label style="flex:1"><span class="lab">Durata prevista (ore)</span><input type="number" id="q_raceH" step=".5" value="${q.raceH || ''}"></label><label style="flex:1"><span class="lab">Dislivello (m)</span><input type="number" id="q_raceElev" step="100" value="${q.raceElev || ''}"></label></div>
   </div>
   <label><span class="lab">Ore a settimana disponibili, in tutto</span><input type="number" id="q_hours" step=".5" value="${q.hours || 6}"></label>
+  <div class="row"><label style="flex:1"><span class="lab">Tempo massimo a seduta, lun-ven</span>${sel('q_maxWk', CAPS([45, 60, 75, 90, 120]), String(q.maxWk ?? 60))}</label><label style="flex:1"><span class="lab">Sabato e domenica</span>${sel('q_maxWe', CAPS([60, 90, 120, 150, 180, 240, 300]), String(q.maxWe ?? 0))}</label></div>
+  <label><span class="lab">Forma delle sedute</span>${sel('q_varied', [['1', 'Varie: over-under, piramidi, 30/30…'], ['0', 'Sempre ripetute classiche']], q.varied === false ? '0' : '1')}</label>
+  <p class="small muted" style="margin:4px 0 0">Il tempo massimo vale per ogni seduta di bici o corsa. Il lungo segue il giorno che scegli tu.</p>
   <div data-sp="bici entrambe" ${q.sport === 'corsa' ? 'hidden' : ''}><label><span class="lab">Giorni in bici</span>${ch('q_days', q.days || [1, 3, 5, 6])}</label>
   <label><span class="lab">Giorno dell'uscita lunga</span>${sel('q_long', GGF.map((g, i) => [i, g]), q.long ?? 6)}</label></div>
   <div data-sp="corsa entrambe" ${q.sport === 'corsa' || q.sport === 'entrambe' ? '' : 'hidden'}><label><span class="lab">Giorni di corsa</span>${ch('q_runDays', q.runDays || [])}</label>
@@ -1876,7 +2061,7 @@ function othRow(e = { sport: 'kick', name: '', days: [], times: 0, level: 'inten
 }
 function readQ() {
   const v = id => $(id)?.value, n = id => v(id) === '' || v(id) == null ? null : +v(id), cb = nm => [...document.querySelectorAll(`input[name=${nm}]:checked`)].map(x => +x.value);
-  return { sport: v('q_sport') || 'bici', main: v('q_main'), runDays: cb('q_runDays'), runLong: +v('q_runLong'), runKm: n('q_runKm'), runExp: v('q_runExp'), runInj: !!$('q_runInj')?.checked, times: Object.fromEntries(Object.keys(RDIST).map(k => [k, (v('q_t_' + k) || '').trim()]).filter(x => x[1])), goal: v('q_goal'), raceType: v('q_raceType'), event: v('q_goal') === 'gara' ? v('q_event') || null : null, raceH: n('q_raceH'), raceElev: n('q_raceElev'), hours: n('q_hours') || 6, days: cb('q_days'), long: +v('q_long'), others: [...document.querySelectorAll('#q_oth .orow')].map(r => ({ sport: r.querySelector('.o_sport').value, name: r.querySelector('.o_name').value.trim(), days: [...r.querySelectorAll('.o_day:checked')].map(x => +x.value), times: +r.querySelector('.o_times').value, level: r.querySelector('.o_lvl').value })).filter(e => e.days.length || e.times), double: cb('q_double'), age: n('q_age'), kg: n('q_kg'), exp: v('q_exp'), recentHours: n('q_recentHours'), stopWeeks: n('q_stopWeeks') || 0, power: v('q_power'), hrm: $('q_hrm').checked, note: v('q_note') };
+  return { sport: v('q_sport') || 'bici', main: v('q_main'), runDays: cb('q_runDays'), runLong: +v('q_runLong'), runKm: n('q_runKm'), runExp: v('q_runExp'), runInj: !!$('q_runInj')?.checked, times: Object.fromEntries(Object.keys(RDIST).map(k => [k, (v('q_t_' + k) || '').trim()]).filter(x => x[1])), goal: v('q_goal'), raceType: v('q_raceType'), event: v('q_goal') === 'gara' ? v('q_event') || null : null, raceH: n('q_raceH'), raceElev: n('q_raceElev'), hours: n('q_hours') || 6, maxWk: +v('q_maxWk') || 0, maxWe: +v('q_maxWe') || 0, varied: v('q_varied') !== '0', days: cb('q_days'), long: +v('q_long'), others: [...document.querySelectorAll('#q_oth .orow')].map(r => ({ sport: r.querySelector('.o_sport').value, name: r.querySelector('.o_name').value.trim(), days: [...r.querySelectorAll('.o_day:checked')].map(x => +x.value), times: +r.querySelector('.o_times').value, level: r.querySelector('.o_lvl').value })).filter(e => e.days.length || e.times), double: cb('q_double'), age: n('q_age'), kg: n('q_kg'), exp: v('q_exp'), recentHours: n('q_recentHours'), stopWeeks: n('q_stopWeeks') || 0, power: v('q_power'), hrm: $('q_hrm').checked, note: v('q_note') };
 }
 
 /* ---------------- home atleta: Oggi / Piano / Progressi */
@@ -1927,7 +2112,7 @@ function profSvg(s, ftp, h = 70) {
   const zc = p => run ? (p < 78 ? '#43c7e0' : p < 88 ? '#3ddc84' : p < 96 ? '#f0d43c' : p < 103 ? '#f0a23c' : '#ff5a4d') : p < 56 ? '#4a545c' : p < 76 ? '#43c7e0' : p < 91 ? '#3ddc84' : p < 106 ? '#f0d43c' : p < 121 ? '#f0a23c' : '#ff5a4d';
   /* rampa: lato alto inclinato, diviso dove cambia la zona di colore */
   const ramp = it => {
-    const X = p => x + it.d * (p - it.lo) / (it.hi - it.lo), c = [it.lo, ...[56, 76, 91, 106, 121].filter(z => z > it.lo && z < it.hi), it.hi];
+    const X = p => x + it.d * (it.down ? it.hi - p : p - it.lo) / (it.hi - it.lo), c = [it.lo, ...[56, 76, 91, 106, 121].filter(z => z > it.lo && z < it.hi), it.hi];
     return c.slice(1).map((b, i) => `<polygon points="${X(c[i])},100 ${X(c[i])},${100 - hh(c[i])} ${X(b)},${100 - hh(b)} ${X(b)},100" fill="${zc((c[i] + b) / 2)}"/>`).join('');
   };
   const r = g.map(it => { if (it.ramp && it.hi > it.lo) { const o = ramp(it); x += it.d; return o; } const p = (it.lo + it.hi) / 2, o = `<rect x="${x}" y="${100 - hh(p)}" width="${it.d}" height="${hh(p)}" fill="${zc(p)}"/>`; x += it.d; return o; }).join('');
@@ -2032,10 +2217,13 @@ function finishSes(s, pl) {
   const q = pl?.params?.q || {}; if (['CGARA', 'RGARA'].includes(s.type) && !s.flags?.dist) s.flags = { ...(s.flags || {}), dist: isRunRace(q.raceType) ? q.raceType : '10k' };
   s.step = Math.max(0, Math.min(s.step || 0, maxStep(s))); if (isTrain(s.type) && !FREEMIN.has(s.type)) s.min = minutesOf(s); s.tss = tssOf(s); return s;
 }
+const vrOpts = (t, v) => `<option value="">Classica</option>${Object.entries(VARN[t] || {}).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l[0].toUpperCase() + l.slice(1)}</option>`).join('')}`;
 function sesEditor(s, d) {
   const TYPES = [...new Set([s.type, ...typesOf(d)])];
   return `<div class="ed f"><div class="row"><label style="flex:1;margin:0"><span class="lab">Tipo</span><select id="e_type">${TYPES.map(t => `<option value="${t}" ${t === s.type ? 'selected' : ''}>${NOME[t]}</option>`).join('')}</select></label><label style="flex:1;margin:0"><span class="lab">Data</span><input type="date" id="e_date" value="${s.date}"></label></div>
   <div class="row"><label style="flex:1;margin:0"><span class="lab">Minuti (facili e lunghi)</span><input type="number" id="e_min" value="${s.min || 60}"></label><label style="flex:1;margin:0"><span class="lab">Gradino</span><input type="number" id="e_step" value="${s.step || 0}" min="0" max="7"></label></div>
+  <label style="margin:0"><span class="lab">Tempo massimo, per le ripetute (vuoto = nessuno)</span><input type="number" id="e_cap" min="30" max="300" value="${s.flags?.cap || ''}"></label>
+  <label style="margin:0"><span class="lab">Forma</span><select id="e_vr">${vrOpts(s.type, s.flags?.vr)}</select></label>
   <div class="row"><label style="flex:1;margin:0"><span class="lab">Momento</span><select id="e_slot">${[['M', 'Mattina'], ['P', 'Pomeriggio'], ['S', 'Sera']].map(([k, l]) => `<option value="${k}" ${k === s.slot ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label style="flex:1;margin:0"><span class="lab">Versione</span><select id="e_var"><option value="normale">Normale</option><option value="ridotta" ${s.variant === 'ridotta' ? 'selected' : ''}>Ridotta</option></select></label></div>
   <label><span class="lab">Stato</span><select id="e_status">${Object.entries(STN).map(([k, l]) => `<option value="${k}" ${k === s.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label><span class="lab">Nota per l'atleta</span><input type="text" id="e_note" value="${esc(s.coach_note || '')}"></label>
@@ -2311,7 +2499,7 @@ function vNewPlan(d) {
   }
   if (ui.plan) {
     const p = ui.plan;
-    h += `<div class="card"><h3>3 · Bozza: ${esc(TEMPLATES[p.template].nome)}, ${p.weeks.length} settimane</h3><p class="small muted">Dal ${ddmm(p.start)} al ${ddmm(p.end)}</p>${p.weeks.map((w, i) => `<div class="day"><div class="d">S${i + 1}<small>${ddmm(w.start)}</small></div><div><b>${esc(w.phase)}</b>${w.rec && !/scarico/i.test(w.phase) ? ' · scarico' : ''}<div class="x">${sortS(p.sessions.filter(s => s.week === i)).map(s => `${GG[dow(s.date)]} ${nameOf(s)}${FREEMIN.has(s.type) && !isRace(s.type) ? ' ' + fmMin(s.min) : ''}`).join(' · ')}${w.runMin ? `<br>Corsa: ${fmMin(w.runMin)}` : ''}</div></div></div>`).join('')}
+    h += `<div class="card"><h3>3 · Bozza: ${esc(TEMPLATES[p.template].nome)}, ${p.weeks.length} settimane</h3><p class="small muted">Dal ${ddmm(p.start)} al ${ddmm(p.end)}</p>${p.weeks.map((w, i) => `<div class="day"><div class="d">S${i + 1}<small>${ddmm(w.start)}</small></div><div><b>${esc(w.phase)}</b>${w.rec && !/scarico/i.test(w.phase) ? ' · scarico' : ''}<div class="x">${sortS(p.sessions.filter(s => s.week === i)).map(s => `${GG[dow(s.date)]} ${nameOf(s)}${isTrain(s.type) && !isRace(s.type) ? ' ' + fmMin(s.min) : ''}`).join(' · ')}<br>Totale: ${fmMin(p.sessions.filter(s => s.week === i && isTrain(s.type) && !isRace(s.type)).reduce((a, s) => a + s.min, 0))}${w.runMin ? `<br>Corsa: ${fmMin(w.runMin)}` : ''}</div></div></div>`).join('')}
     <p class="small muted" style="margin-top:10px">Dopo l'attivazione puoi modificare ogni seduta dalla scheda Piano.${d.plan ? ' Il piano attivo attuale verrà archiviato.' : ''}</p><div class="row"><button class="btn" data-act="activate" data-id="${d.ath.id}">Attiva piano</button><button class="btn sec" data-act="discard">Scarta</button></div></div>`;
   }
   return h;
@@ -2342,7 +2530,7 @@ document.addEventListener('click', async e => {
   if (D.rpe) { const [id, v] = D.rpe.split(':'); const [s] = await db.select('sessions', { eq: { id } }); await busy(() => db.update('sessions', { actual: { ...s.actual, rpe: +v, load: rpeLoad(s.actual?.min || 60, +v), needRpe: false } }, { id }), 'Salvato'); return render(); }
   if (D.sesave) {
     const [s] = await db.select('sessions', { eq: { id: D.sesave } }); const p = { type: $('e_type').value, date: $('e_date').value, min: +$('e_min').value || s.min, step: +$('e_step').value || 0, slot: $('e_slot').value, variant: $('e_var').value, status: $('e_status').value, coach_note: $('e_note').value || null, updated_at: new Date().toISOString() };
-    const [pl] = await db.select('plans', { eq: { id: s.plan_id } }), ns = finishSes({ ...s, ...p, flags: { ...(s.flags || {}), edited: true } }, pl); p.min = ns.min; p.tss = ns.tss; p.step = ns.step; p.flags = ns.flags;
+    const [pl] = await db.select('plans', { eq: { id: s.plan_id } }), ns = finishSes({ ...s, ...p, flags: { ...(s.flags || {}), cap: +$('e_cap').value ? Math.max(30, +$('e_cap').value) : undefined, vr: $('e_vr').value || undefined, edited: true } }, pl); p.min = ns.min; p.tss = ns.tss; p.step = ns.step; p.flags = ns.flags;
     await busy(() => db.update('sessions', p, { id: s.id }), 'Seduta aggiornata'); ui.edit = null;
     if (s.date === today || p.date === today) await busy(() => fn('push', { athlete_id: s.athlete_id }));
     return render();
@@ -2456,6 +2644,11 @@ document.addEventListener('click', async e => {
         ui.choice = chooseMulti(q, { ftp: ui.npFtp, pp: ui.npPP, run: ui.npRun }, hist, ui.npStart);
         if (est) ui.choice.reasons.push(`Passo di soglia stimato dai tempi recenti: ${pace(est)}.`);
       } else ui.choice = chooseTemplate(q, { ftp: ui.npFtp, pp: ui.npPP }, hist, ui.npStart);
+      const cr = capReasons(q, ui.choice.hours); if (q.varied) cr.push('Sedute dure in forme diverse, a rotazione: la prima di ogni tipo è classica, poi si alternano. Obiettivo e tempo restano gli stessi.');
+      if (cr.length) {
+        ui.choice.reasons.push(...cr);
+        if (!DEMO) { let sv = null; try { sv = (await fn('version')).version; } catch (_) { /* server molto vecchio */ } if (!sv || newer(SERVER_VERSION, sv)) ui.choice.reasons.push(`Attenzione: aggiorna prima la funzione server c11 alla ${SERVER_VERSION}, altrimenti su Zwift e MyWhoosh arrivano sedute diverse da quelle che vedi qui.`); }
+      }
       setTimeout(() => $('prop')?.scrollIntoView({ behavior: 'smooth' }), 50);
     },
     gendraft: async () => {
@@ -2495,6 +2688,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (['q_goal', 'q_sport', 'q_raceType'].includes(t.id)) syncQ();
+  if (t.id === 'e_type' && $('e_vr')) $('e_vr').innerHTML = vrOpts(t.value, '');
   if (t.classList?.contains('o_sport')) { const r = t.closest('.orow'); r.querySelector('.o_lvl').value = SPORTS.find(x => x[0] === t.value)?.[2] || 'medio'; }
 });
 
