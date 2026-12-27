@@ -225,9 +225,9 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 const APP_DATE = '27/12/2026';
-const SERVER_VERSION = '2.5.0';
+const SERVER_VERSION = '2.5.1';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
@@ -1212,8 +1212,8 @@ const LONGKM = { '5k': 5, '10k': 8, mezza: 15, maratona: 28 };
 const easyKm = thr => (thr || 330) * 1.25 / 60;   /* minuti per km, passo facile */
 function distReady(type, sessions, acts, event, today, thr) {
   const nk = LONGKM[type]; if (!nk) return null; const need = Math.round(nk * easyKm(thr) / 5) * 5;
-  const plan = sessions.filter(s => ['CL', 'CF', 'CATT'].includes(s.type) && ['prevista', 'fatta'].includes(s.status) && s.date < event).map(s => s.min), did = (acts || []).filter(a => isRunAct(a) && a.date > addDays(today, -56) && a.date < event).map(a => +a.minutes || 0), max = Math.round(Math.max(0, ...plan, ...did));
-  return { need, max, km: nk, maxKm: Math.round(max / easyKm(thr)), days: daysBetween(today, event), v: max >= need ? 'G' : max >= need * .75 ? 'Y' : 'R' };
+  const plan = sessions.filter(s => ['CL', 'CF', 'CATT'].includes(s.type) && ['prevista', 'fatta'].includes(s.status) && s.date < event).map(s => [kmOf(s, thr || 330), s.min]), did = (acts || []).filter(a => isRunAct(a) && a.date > addDays(today, -56) && a.date < event).map(a => [(+a.minutes || 0) / easyKm(thr), +a.minutes || 0]), top = [[0, 0], ...plan, ...did].sort((a, b) => b[0] - a[0])[0], max = Math.round(top[1]);
+  return { need, max, km: nk, maxKm: Math.round(top[0]), days: daysBetween(today, event), v: top[0] >= nk - .5 ? 'G' : top[0] >= nk * .75 ? 'Y' : 'R' };
 }
 const gScale = weeks => Math.min(1.3, Math.sqrt(Math.max(0, weeks) / 12));
 const gVerdict = (need, green) => need <= green ? 'G' : need <= green * 2.2 ? 'Y' : 'R';
@@ -1309,7 +1309,10 @@ function generateMulti(p, ch) {
   const lvl = p.runInj || novice || back ? 0 : cur >= 190 ? 2 : cur >= 110 ? 1 : 0, l1 = lvl ? 1 : 0, run0 = RQ ? { CVO2: lvl, CSOG: l1, CMED: l1, CGARA: dist === 'mezza' ? l1 : 0 } : ch.tplC === 'csoglia' ? { CSOG: l1, CVO2: l1 } : {}, used = { ...run0 }, ctr = {};
   /* con pochi minuti a settimana il 10% è troppo poco: fino a 15 minuti in più */
   /* gare di corsa: il lungo cresce di 5-10 minuti a settimana verso una distanza utile per la gara, anche se le ore indicate sono poche */
-  const LT = runRace && !back ? clamp((RQ && !p.runInj ? { '5k': 11, '10k': 15, mezza: 19.5, maratona: 31 } : { '5k': 8, '10k': 12, mezza: 18, maratona: 30 })[dist] * easyPace, 40, { '5k': 70, '10k': 100, mezza: 125, maratona: 185 }[dist]) : null; let lastL = 0;
+  const LT = runRace && !back ? clamp((RQ && !p.runInj ? { '5k': 11, '10k': 15, mezza: 18.6, maratona: 33.5 } : { '5k': 8, '10k': 12, mezza: 18, maratona: 30 })[dist] * easyPace, 40, { '5k': 70, '10k': 100, mezza: 125, maratona: 205 }[dist]) : null; let lastL = 0;
+  /* limite in km, contando anche i tratti veloci: mezza 10-15% sotto la gara, mai oltre. Il più lungo è quello di picco (k = 1), i precedenti un po' meno */
+  const KMAX = { '5k': 11, '10k': 15, mezza: 18.6, maratona: 34 }[dist];
+  const fitKm = (min, w, k) => { const c = KMAX * (1 - .04 * clamp((k || 1) - 1, 0, 4)); while (min > 30 && kmOf({ type: 'CL', min, flags: w || {} }, thr || 330) > c) min -= 5; return min; };
   const loadLeft = i => { let n = 0; for (let j = i; j <= Math.max(i, N - (dist === 'maratona' ? 4 : 3)); j++) if (!isRec(j)) n++; return Math.max(1, n); };
   const isRec = i => { const st = addDays(start, i * 7), o = p.recOf?.[st]; return i < N - 2 && (o != null ? o : (i + 1) % (c + 1) === 0); };
   const grow = x => (ch.lowGrow || LT) && x < 150 && !p.runInj ? Math.max(x * growth, x + 15) : x * growth;
@@ -1354,8 +1357,9 @@ function generateMulti(p, ch) {
       if (LT && lr != null) {
         const s0 = clamp(Math.max(ch.longRun || 0, cur * (rd.length >= 4 ? .36 : rd.length === 3 ? .42 : .5)), novice ? 25 : 30, LT), r5 = x => Math.round(x / 5) * 5;
         if (rec) lrMin = Math.max(novice ? 25 : 30, r5((lastL || s0) * .7)); else if (pre) lrMin = Math.max(30, r5((lastL || s0) * .65)); else if (dist === 'maratona' && i === N - 3) lrMin = r5(lastL * .75);
-        else { const pl = lastL ? lastL + clamp(Math.ceil((LT - lastL) / loadLeft(i) / 5) * 5, 0, p.runInj || novice ? 5 : 10) : r5(s0); lrMin = Math.max(pl, Math.min(lrMin, lastL ? lastL + 10 : lrMin)); lastL = lrMin; }
+        else { const pl = lastL ? lastL + clamp(Math.ceil((LT - lastL) / loadLeft(i) / 5) * 5, 0, p.runInj || novice ? 5 : 10) : r5(s0); lrMin = Math.max(pl, Math.min(lrMin, lastL ? lastL + 10 : lrMin)); }
         if (RQ && i > 0 && !rec) { const k = pre ? 'pre' : dist === 'maratona' && i === N - 3 ? 'giu' : loadLeft(i); lw = longWork(dist, k, p.runInj); if (lw && typeof k === 'number' && k % 2 === 0 && ch.maxHard >= 2 && !both && rd.length >= 4 && p.runExp !== 'più di 5') lw = null; }
+        if (!rec && !pre && !(dist === 'maratona' && i === N - 3)) { lrMin = fitKm(lrMin, lw, loadLeft(i)); lastL = Math.max(lastL, lrMin); }
         const tk = lrMin + 50 + (rd.length > 2 ? RQ ? 50 : 30 : 0); vol = Math.max(vol, rec || pre ? lrMin + (RQ ? 50 : 30) + (RQ && rd.length > 2 ? 30 : 0) : Math.min(Math.max(peak ? grow(peak) : 0, cur * 1.05), tk));
       }
       const bv = tot * wb; let lbMin = lb == null ? 0 : clamp(Math.round(bv * .45 / 15) * 15, 60, 240);
