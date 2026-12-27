@@ -225,9 +225,9 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '2.5.3';
+const APP_VERSION = '2.5.4';
 const APP_DATE = '27/12/2026';
-const SERVER_VERSION = '2.5.3';
+const SERVER_VERSION = '2.5.4';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
@@ -804,6 +804,8 @@ function phasesFor(tpl, N, rest) {
    p: {start, days[], long, hard[], double[], pesi, hours, ftp, proto, event, raceH, raceElev, exp, ptStart}
    ch: risultato di chooseTemplate (eventualmente modificato dal coach) */
 function generatePlan(p, ch) {
+  /* poche ore a settimana: senza un limite indicato, le sedute dure non superano 60-75 minuti, altrimenti si va ben oltre le ore disponibili */
+  if (ch.hours <= 5 && !+p.maxWk) p = { ...p, maxWk: ch.hours <= 4 ? 60 : 75, maxWe: p.maxWe };
   const start = mondayOf(p.start), off = dow(p.start);
   const tpl = ch.template, c = ch.cycle || 3, hasEvent = !!p.event && ['granfondo', 'scalatore', 'sprint', 'mantenimento'].includes(tpl);
   let N = ch.weeks || TEMPLATES[tpl].weeks, evDay = null;
@@ -869,6 +871,7 @@ function applyCaps(plan, p) {
       if (FREEMIN.has(s.type)) s.min = Math.min(s.min, c); else if (!TESTS.has(s.type)) s.min = minutesOf(s);
       if (BIKE.has(s.type)) lost += m0 - s.min;
     });
+    if (+p.hours && +p.hours <= 5) lost = Math.min(lost, Math.max(0, p.hours * 66 - S.reduce((a, s) => a + s.min, 0)));   /* poche ore: il tempo tolto non torna se si è già al totale */
     if (lost >= 15 && !w.rec && w.kind !== 'taper' && w.kind !== 'rientro') {
       const grow = (s, top) => { const c = dayCap(p, s.date, s.type), a = Math.max(0, Math.min(lost, (c ? Math.min(c, top) : top) - s.min)), k = c && s.min + a >= c ? a : Math.floor(a / 15) * 15; s.min += k; lost -= k; };
       const Z = S.filter(s => s.type === 'Z2'), wk = s => dow(s.date) < 5;
@@ -941,6 +944,8 @@ function sportLevel(sport, now, exp, min) {
 /* quota di sedute dure. Se sono troppe, la rinuncia tocca allo sport secondario */
 function splitHard(total, have, want, mainNew) { const a = mainNew ? Math.min(want, total) : Math.max(0, Math.min(want, total - have)); return { nuovo: a, attuale: Math.max(0, Math.min(have, total - a)) }; }
 const keysPerWeek = (sessions, from) => { const w = {}; sessions.filter(s => s.status === 'prevista' && s.date >= from && !s.rec && isKeyD(s)).forEach(s => { const k = mondayOf(s.date); w[k] = (w[k] || 0) + 1; }); return Math.max(0, ...Object.values(w)); };
+/* obiettivo di miglioramento: lo sport nuovo ha sempre almeno una seduta di qualità a settimana, anche se quello attuale ha già le sue. Totale massimo 3 */
+function splitGoal(have, want) { const a = Math.max(1, Math.min(want, 3 - have)); return { nuovo: a, attuale: Math.min(have, 3 - a) }; }
 /* giorno del lungo: il più lontano da quello dell'altro sport, meglio nel fine settimana */
 function bestLong(days, other) { if (!days.length) return null; const g = d => other == null ? 0 : Math.min((d - other + 7) % 7, (other - d + 7) % 7); return days.slice().sort((a, b) => (g(b) > 1 || other == null ? 1 : 0) - (g(a) > 1 || other == null ? 1 : 0) || (b > 4 ? 1 : 0) - (a > 4 ? 1 : 0) || g(b) - g(a))[0]; }
 /* o: { sport, from, days, long, dbl, hours, curMin, level, exp, inj, hNew, hOld, keep, tpl, race: {type, event, h}, test, thr, focus, others, maxWk, maxWe, varied, proto } */
@@ -1054,7 +1059,7 @@ function addSport0(plan, sessions, o) {
   if (N < 1) return { err: 'La data di inizio è oltre la fine del piano.' };
   const tpl = o.level === 'facile' ? (run ? 'cprinc' : 'principiante') : race ? (run ? 'c' + race.type : { criterium: 'sprint', salita: 'scalatore', crono: 'scalatore' }[race.type] || 'granfondo') : o.tpl || (run ? 'csoglia' : 'ftp');
   const kinds = run ? runPhases(tpl, N) : phasesFor(tpl, N, { bf: .4, spec: Math.min(4, Math.max(2, Math.round(N * .25))) }), dist = race && run ? race.type : '10k', big = race && run && ['mezza', 'maratona'].includes(race.type), novice = o.level === 'facile';
-  const target = o.hours * 60, growth = run ? (o.inj ? 1.05 : 1.1) : 1.2, easyN = { pieno: 0, graduale: 2, facile: 6 }[o.level], used = {}; let peak = 0, done = 0, lastTest = -9, noRoom = 0, noRest = 0;
+  const target = o.hours * 60, growth = run ? (o.inj ? 1.05 : 1.1) : 1.2, easyN = { pieno: 0, graduale: 2, facile: 6 }[o.level], used = {}; const tight = new Set(); let peak = 0, done = 0, lastTest = -9, noRoom = 0, noRest = 0;
   const oth = othersOf({ others: o.others }).filter(x => !sameSport(x, o.sport)), hs = new Set(oth.filter(x => x.level === 'intenso').flatMap(x => x.days.map(Number)));
   W.forEach((w, i) => {
     const wi = weeks.indexOf(w), D = d => addDays(w.start, d), at = d => S.filter(s => s.date === D(d) && s.status !== 'saltata'), oldT = S.some(s => TESTS.has(s.type) && s.date >= w.start && s.date <= D(6)), evHere = S.find(s => isRace(s.type) && s.date >= w.start && s.date <= D(6)), taperNew = race && w.start === evW, taper = !!evHere || taperNew, eD = evHere ? dow(evHere.date) : taperNew ? dow(race.event) : null, pre = race && i === N - 2 && N >= 4, rec = !!w.rec && !taperNew;
@@ -1079,7 +1084,7 @@ function addSport0(plan, sessions, o) {
     /* quota di sedute dure di questa settimana, contando i test */
     const oldK = S.filter(s => other(s) && s.date >= w.start && s.date <= D(6) && isKeyD(s) && s.status === 'prevista'); let q = rec || easyW || Q.length ? 0 : o.hNew; if (days.length < 2) q = Math.min(q, 1); if (novice) q = Math.min(q, 1); if (run && o.inj) q = Math.min(q, 1);
     if (!rec && oldK.length > o.hOld) { const drop = oldK.filter(s => freeS(s, from)).sort((a, b) => (hard.has(dow(b.date) - 1) || hard.has(dow(b.date) + 1) ? 1 : 0) - (hard.has(dow(a.date) - 1) || hard.has(dow(a.date) + 1) ? 1 : 0) || b.date.localeCompare(a.date)).slice(0, oldK.length - o.hOld); if (q > 0) drop.slice(0, Math.max(0, oldK.length + q - (o.hOld + o.hNew))).forEach(s => { ease(s); if (!at(dow(s.date)).some(x => isHard(x) || isKeyD(x))) hard.delete(dow(s.date)); }); }
-    const kk = run ? runKeys(novice ? 'cpr' : kinds[i], o.focus, dist) : keyTypes({ kind: kinds[i] }, o.focus); for (let k = 0; k < q; k++) if (kk.length) Q.push(kk[(q === 1 ? done : k) % kk.length]);
+    const kk = run ? runKeys(novice ? 'cpr' : kinds[i], o.focus, dist) : keyTypes({ kind: kinds[i] }, o.focus); for (let k = 0; k < q; k++) if (kk.length) Q.push(kk[(done + k) % kk.length]);
     /* lungo */
     let lg = null, lm = 0; if (o.long != null && days.includes(o.long) && !longO.includes(o.long) && rest(o.long)) lg = o.long; if (lg != null && days.length < 2 && Q.length) lg = null;
     if (lg != null) { const cap = run ? { c5k: 75, c10k: 90, cmezza: 120, cmaratona: 165, cprinc: 60 }[tpl] || 85 : race?.h ? clamp(race.h * 60 * .85, 90, 300) : 240; lm = clamp(Math.round(full * (days.length >= 4 ? .36 : days.length === 3 ? .42 : .55) / 5) * 5, run ? 30 : 60, cap); if (rec) lm = Math.max(run ? 30 : 60, Math.round(lm * .9 / 5) * 5); hard.add(lg); mineD.add(lg); }
@@ -1087,12 +1092,13 @@ function addSport0(plan, sessions, o) {
     let runM = 0;
     if (lg != null) { const x = put(lg, run ? { type: 'CL', min: lm } : { type: 'LUNGO', min: Math.round(lm / 5) * 5, env: 'strada' }); runM += x.min; }
     Q.forEach(t => { let best = null, bs = 1e9; days.filter(d => !mineD.has(d) && rest(d)).forEach(d => { let sc = d * .01; for (const h of hard) { if (h === d) sc += 9; else if (Math.abs(h - d) === 1) sc += 3; } if (at(d).some(x => isTrain(x.type))) sc += 1.5; if (sc < bs) { bs = sc; best = d; } });
-      if (best == null || bs >= (TESTS.has(t) ? 9 : 6.2)) return; mineD.add(best); hard.add(best); if (TESTS.has(t)) lastTest = i; const x = put(best, { type: t, step: TESTS.has(t) ? 0 : used[t] || 0, flags: t === 'CGARA' ? { dist } : novice && t === 'CMED' ? { nov: true } : {} }); if (!TESTS.has(t) && !rec) used[t] = (used[t] || 0) + 1; runM += x.min; });
+      const need = o.must && !TESTS.has(t) && ![...mineD].some(d => d !== lg);   /* obiettivo di miglioramento: la prima seduta di qualità si mette comunque */
+      if (best == null || (!need && bs >= (TESTS.has(t) ? 9 : 6.2))) return; if (need && bs >= 6.2) tight.add(i); mineD.add(best); hard.add(best); if (TESTS.has(t)) lastTest = i; const x = put(best, { type: t, step: TESTS.has(t) ? 0 : used[t] || 0, flags: t === 'CGARA' ? { dist } : novice && t === 'CMED' ? { nov: true } : {} }); if (!TESTS.has(t) && !rec) used[t] = (used[t] || 0) + 1; runM += x.min; });
     /* il resto facile, lasciando almeno un giorno di riposo */
-    let rem = vol - runM; const lo = run ? (novice ? 20 : 25) : 45, hi = run ? 70 : 120, E = days.filter(d => !mineD.has(d)).sort((a, b) => (hard.has(a) || hard.has(a - 1) && hard.has(a + 1) ? 1 : 0) - (hard.has(b) || hard.has(b - 1) && hard.has(b + 1) ? 1 : 0) || a - b); let n = Math.min(E.length, Math.max(mineD.size ? 0 : 1, Math.floor(rem / (run ? (novice ? 20 : 28) : 45))));
+    let rem = vol - runM; const lo = run ? (novice ? 20 : 25) : 45, hi = run ? 70 : 120, E = days.filter(d => !mineD.has(d)).sort((a, b) => (hard.has(a) || hard.has(a - 1) && hard.has(a + 1) ? 1 : 0) - (hard.has(b) || hard.has(b - 1) && hard.has(b + 1) ? 1 : 0) || a - b); let n = Math.min(E.length, Math.max(mineD.size ? 0 : 1, (run ? novice ? Math.round(rem / 20) : Math.floor(rem / 25) : Math.floor(rem / 45))));
     const each = n ? clamp(Math.round(rem / n / 5) * 5, lo, hi) : 0; let strides = run && !novice && !rec && !o.inj && easyW;
     for (const d of E) { if (n <= 0) break; if (!rest(d)) { noRest++; continue; } put(d, strides && each >= 35 && each <= 55 ? { type: 'CATT' } : { type: run ? 'CF' : 'Z2', min: each }); strides = false; n--; }
-    const mm = ins.filter(s => s.week === wi).reduce((a, s) => a + s.min, 0); if (!rec && !pre) peak = Math.max(peak, run ? Math.min(full, Math.max(40, mm * 1.12)) : full);
+    const mm = ins.filter(s => s.week === wi).reduce((a, s) => a + s.min, 0); if (!rec && !pre) peak = Math.max(peak, run ? Math.min(full, Math.max(40, mm * 1.12, mm < 80 && !o.inj ? mm + 20 : 0)) : full);   /* con pochi minuti il 10% non basta mai per una seconda corsa: il piano resterebbe fermo */
     /* ore totali uguali: si accorciano prima i fondi, poi il lungo se non serve a una gara */
     if (o.keep && !rec) { let x = mm; const F = S.filter(s => other(s) && freeS(s, from) && s.date >= w.start && s.date <= D(6) && FREEMIN.has(s.type)); for (const s of F.filter(s => !isLong(s.type))) { const floor = RUN.has(s.type) ? 25 : 45, c = Math.min(x, Math.max(0, s.min - floor)); if (c >= 5) { const n = { ...s, min: s.min - c }; n.min = minutesOf(n); x -= s.min - n.min; set(s, { min: n.min, tss: tssOf(n) }); } }
       if (!oldEv) for (const s of F.filter(s => isLong(s.type))) { const c = Math.min(x, Math.floor(s.min * .25 / 5) * 5); if (c >= 10) { const n = { ...s, min: s.min - c }; x -= c; set(s, { min: n.min, tss: tssOf(n) }); } } }
@@ -1110,6 +1116,7 @@ function addSport0(plan, sessions, o) {
   const mins = f => S.filter(s => f(s) && s.date >= from && !isRace(s.type) && s.status !== 'annullata').reduce((a, s) => a + s.min, 0), a = mins(mine), b = mins(other), wn = clamp(Math.round(a / Math.max(1, a + b) * 20) / 20, .1, .9);
   if (oldEv && daysBetween(from, oldEv.date) < 28) R.push('Attenzione: mancano meno di 4 settimane alla gara. Aggiungere uno sport adesso è sconsigliato.');
   if (noRoom) R.push(`In ${noRoom} ${noRoom === 1 ? 'settimana' : 'settimane'} alcuni giorni scelti sono già occupati: lì la seduta nuova non è stata messa.`);
+  if (tight.size) R.push(`In ${tight.size} ${tight.size === 1 ? 'settimana' : 'settimane'} la qualità ${run ? 'di corsa' : 'in bici'} cade attaccata ad altre sedute dure o nello stesso giorno. Se può, scegli giorni ${run ? 'di corsa' : 'di bici'} più lontani.`);
   if (noRest) R.push('Con questi giorni non resterebbe nessun giorno libero: una seduta facile è stata lasciata fuori per garantire il riposo.');
   if (eased.length) R.push(`${eased.length} sedute dure ${run ? 'in bici' : 'di corsa'} diventano facili, per non superare il totale.`);
   if (!ins.some(s => mine(s))) return { err: 'Nessuna seduta nuova possibile: i giorni scelti sono già occupati. Scegli altri giorni o permetti due allenamenti nello stesso giorno.' };
@@ -1182,8 +1189,10 @@ function buildWeek(p, w) {
   oth.forEach(o => o.days.forEach(d => ses[d].push({ type: o.sport === 'pesi' ? 'PESI' : 'ALTRO', slot: 'S', min: 60, flags: { name: o.name, level: o.level } })));
   const bikeAll = (p.days || []).slice().sort((a, b) => a - b), bike = bikeAll.filter(d => !hs.includes(d));
   const tot = p.hours * 60 * (w.rec ? .65 : [.95, 1.05, 1.12][w.pos % 3]) * (w.kind === 'rientro' ? .6 : 1);
-  const long = bike.includes(p.long) ? p.long : bike[bike.length - 1];
+  const long0 = bike.includes(p.long) ? p.long : bike[bike.length - 1];
   const fo = p.focus, kt = keyTypes(w, fo, bike.length);
+  /* un solo giorno utile: lungo e qualità si alternano, altrimenti il piano sarebbe solo lungo */
+  const one = bike.length === 1 && !w.rec && !w.ptest && kt.length > 0 && w.kind !== 'rientro' && w.kind !== 'test' && w.idx % (p.hasEvent ? 3 : 2) === 1, long = one ? undefined : long0;
   const others = bike.filter(d => d !== long), keys = [], hardDays = new Set(hs);
   for (let k = 0; k < Math.min(kt.length, others.length); k++) {
     let best = null, bs = 1e9;
@@ -1203,7 +1212,8 @@ function buildWeek(p, w) {
   }
   const extra = bikeAll.filter(d => hs.includes(d) && dbl.includes(d) && !w.rec && w.kind !== 'rientro');
   extra.forEach(d => ses[d].unshift({ type: 'Z2', min: 45, slot: 'M', env: 'rulli', flags: {} }));
-  const z = others.filter(d => !keys.includes(d)), restMin = tot - keys.length * 60 - lm - extra.length * 45;
+  let z = others.filter(d => !keys.includes(d)); const restMin = tot - keys.length * 60 - lm - extra.length * 45;
+  if (p.hours <= 5 && !w.ptest && !w.rec && (keys.length || long !== undefined)) z = z.slice(0, Math.max(0, Math.floor((restMin + 15) / 45)));   /* poche ore: niente sedute in più oltre il tempo disponibile */
   z.forEach(d => ses[d].push({ type: 'Z2', min: clamp(Math.round(restMin / Math.max(1, z.length) / 15) * 15, 45, 120), env: 'rulli', flags: { spr: (fo === 'anaer' || w.kind === 'sprint') && !w.rec } }));
   placeVar(ses, oth, dbl, p.minDay);
   return finishDays(ses, w);
@@ -1233,6 +1243,28 @@ function longWork(dist, k, inj) { const L = LQ[dist] || {}; let x = L[k] || (typ
 /* corse facili facoltative: contano qualità e lungo, il resto si fa se c'è tempo */
 function markOpt(sessions, event) { const W = {}; sessions.forEach(s => { if (RUN.has(s.type) && !isRace(s.type)) (W[mondayOf(s.date)] ??= []).push(s); }); Object.entries(W).forEach(([m, L]) => { if (event && mondayOf(event) === m) return; if (L.filter(s => !['CF', 'CATT'].includes(s.type)).length < 2) return; L.forEach(s => { if (['CF', 'CATT'].includes(s.type)) s.flags = { ...(s.flags || {}), opt: true }; }); }); return sessions; }
 const NOVICE = 'meno di 1 anno';
+/* controllo finale di ogni piano: le sedute allenano davvero quello che è stato chiesto? Restituisce frasi per il coach, vuoto se va tutto bene.
+   o: { from, sport: ['corsa'|'bici'], days: {corsa, bici}, dbl, others, hours (ore chieste per quelle sedute), quality: {corsa, bici} } */
+function planCheck(weeks, sessions, o) {
+  const R = [], G = a => a.map(d => GGF[d].toLowerCase()).join(', '), live = sessions.filter(s => !['annullata', 'saltata', 'spostata'].includes(s.status) && isTrain(s.type) && !isRace(s.type)), L = weeks.filter(w => !w.rec && w.kind !== 'taper' && w.start >= o.from), oth = othersOf({ others: o.others }), D2 = (o.dbl || []).map(Number);
+  if (!L.length) return R; const at = (w, f) => live.filter(s => s.date >= w.start && s.date <= addDays(w.start, 6) && f(s));
+  for (const k of o.sport) {
+    const mine = s => (k === 'corsa' ? RUN : BIKE).has(s.type), N = k === 'corsa' ? 'corsa' : 'bici', days = (o.days[k] || []).map(Number), used = d => L.filter(w => at(w, s => mine(s) && dow(s.date) === d).length).length, W = L.map(w => at(w, mine)), no = W.filter(x => !x.length).length;
+    if (no === L.length) { R.push(`Attenzione: nessuna seduta di ${N} nelle settimane di carico. Cambia i giorni.`); }
+    else if (no) R.push(`Attenzione: ${no} settimane di carico su ${L.length} sono senza ${N}.`);
+    const off = days.filter(d => used(d) < L.length * .34), why = { x: [], s: [], v: [] };
+    off.forEach(d => { const h = oth.some(x => x.level === 'intenso' && x.days.includes(d)); (h ? why.x : !D2.includes(d) && live.some(s => !mine(s) && dow(s.date) === d) ? why.s : why.v).push(d); });
+    if (why.x.length) R.push(`${N[0].toUpperCase() + N.slice(1)}, ${G(why.x)}: c'è già un altro sport intenso, quindi il giorno non viene usato. Scegli un altro giorno${D2.length ? '' : ' o permetti due allenamenti in quel giorno'}.`);
+    if (why.s.length) R.push(`${N[0].toUpperCase() + N.slice(1)}, ${G(why.s)}: il giorno è occupato dall'altro sport. Scegli un altro giorno o permetti due allenamenti.`);
+    if (why.v.length) R.push(`${N[0].toUpperCase() + N.slice(1)}: ${G(why.v)} ${why.v.length === 1 ? 'resta quasi sempre libero' : 'restano quasi sempre liberi'}, per le poche ore o per tenere un giorno di riposo.`);
+    if (o.quality?.[k]) { const q = s => (KEY.has(s.type) && !['CL', 'LUNGO'].includes(s.type)) || !!s.flags?.lq, z = W.filter(x => x.length && !x.some(q)).length, n = L.length - no;
+      if (n && z === n) R.push(`Attenzione: ${k === 'corsa' ? 'la corsa' : 'la bici'} ha solo sedute facili per tutto il piano. L'obiettivo non viene allenato.`);
+      else if (n > 2 && z > n * .5) R.push(`${N[0].toUpperCase() + N.slice(1)}: ${z} settimane di carico su ${n} sono senza seduta di qualità.`); }
+  }
+  if (o.hours) { const M = L.map(w => at(w, s => o.sport.includes(RUN.has(s.type) ? 'corsa' : 'bici')).reduce((a, s) => a + s.min, 0)), m = M.reduce((a, b) => a + b, 0) / M.length / 60, h = x => String(Math.round(x * 2) / 2).replace('.', ',');
+    if (m > o.hours * 1.35) R.push(`Le settimane di carico arrivano in media a ${h(m)} ore, più delle ${h(o.hours)} indicate.`); else if (m < o.hours * .6) R.push(`Le settimane di carico arrivano in media a ${h(m)} ore sulle ${h(o.hours)} indicate: servono più giorni o più tempo per seduta.`); }
+  return R;
+}
 /* durata stimata di una gara di corsa, in minuti */
 const raceMin = (dist, thr) => thr ? Math.round(RDIST[dist] * thr * { '5k': .95, '10k': .99, mezza: 1.045, maratona: 1.12 }[dist] / 60) : { '5k': 30, '10k': 60, mezza: 125, maratona: 270 }[dist];
 
@@ -1340,7 +1372,11 @@ function generateMulti(p, ch) {
   const kB = both ? (wb < .4 ? Array(N).fill('ss') : phasesFor(ch.tplB, N, { bf, spec })) : null, kC = runPhases(wc < .4 && both && !runRace && ch.tplC !== 'crientro' && ch.tplC !== 'cprinc' ? 'csup' : ch.tplC, N);
   const RQ = runRace && !['cprinc', 'crientro'].includes(ch.tplC); if (RQ) racePhases(dist, N).forEach((x, i) => kC[i] = x);
   const novice = ch.tplC === 'cprinc', back = ch.tplC === 'crientro', mainRun = runRace || (!hasEvent && wc >= .5) || !both;
-  const oth = othersOf(p), weeks = [], sessions = [], growth = p.runInj ? 1.05 : 1.1, share = ch.hours * 60 * wc;
+  const oth = othersOf(p), lite = both && ch.hours * wb <= 4;
+  /* bici e corsa sugli stessi giorni, senza doppio allenamento: se uno sport resterebbe senza giorni, l'altro gliene lascia uno (mai quello del lungo) */
+  if (both && !p.hardDates) { const D2 = (p.double || []).map(Number), hi = new Set(oth.filter(o => o.level === 'intenso').flatMap(o => o.days)); let b = (p.days || []).map(Number), r = (p.runDays || []).map(Number); const ok = d => !hi.has(d) || D2.includes(d), clash = b.filter(d => r.includes(d) && !D2.includes(d) && ok(d));
+    if (clash.length) { const give = (a, x, l) => { const o = clash.filter(d => a.includes(d)).sort((m, n) => (m === +l ? 1 : 0) - (n === +l ? 1 : 0))[0]; return o == null || a.filter(ok).length < 2 ? a : a.filter(d => d !== o); }; if (r.filter(ok).every(d => clash.includes(d))) b = give(b, r, p.long); else if (b.filter(ok).every(d => clash.includes(d))) r = give(r, b, p.runLong); p = { ...p, days: b, runDays: r }; } }
+  const weeks = [], sessions = [], growth = p.runInj ? 1.05 : 1.1, share = ch.hours * 60 * wc;
   const easyPace = (thr || 330) * 1.25 / 60, cur = ch.runKm != null ? ch.runKm * easyPace : share * .6;
   /* chi corre già parte da sedute più impegnative */
   const lvl = p.runInj || novice || back ? 0 : cur >= 190 ? 2 : cur >= 110 ? 1 : 0, l1 = lvl ? 1 : 0, run0 = RQ ? { CVO2: lvl, CSOG: l1, CMED: l1, CGARA: dist === 'mezza' ? l1 : 0 } : ch.tplC === 'csoglia' ? { CSOG: l1, CVO2: l1 } : {}, used = { ...run0 }, ctr = {};
@@ -1355,7 +1391,7 @@ function generateMulti(p, ch) {
   const grow = x => (ch.lowGrow || LT) && x < 150 && !p.runInj ? Math.max(x * growth, x + 15) : x * growth;
   /* test di corsa a metà piano: circa 5 settimane prima della gara, mai nelle ultime 3; nei piani lunghi ce n'è un altro prima */
   const TW = new Set(); if (RQ && N >= 7) { const pick = (a, b, f) => { let x = -1, bs = 99; for (let i = a; i <= b; i++) { const v = f(i) + (isRec(i) ? 0 : 1.5); if (v < bs) { bs = v; x = i; } } return x; }; const m = pick(2, N - 5, i => Math.abs(N - 1 - i - 5)); if (m > 0) TW.add(m); if (N >= 14) { const e = pick(3, m - 5, i => Math.abs(i - m / 2)); if (e > 0) TW.add(e); } }
-  const big = ['cmezza', 'cmaratona'].includes(ch.tplC); let peak = 0, recN = 0;
+  const big = ['cmezza', 'cmaratona'].includes(ch.tplC); let peak = 0, recN = 0, lc = -1;
   for (let i = 0; i < N; i++) {
     const last = i === N - 1, taper = last && hasEvent, kind = taper ? 'taper' : both ? kB[i] : null, rk = kC[i], pre = hasEvent && i === N - 2 && N >= 4;
     const rec = p.recOf ? !taper && isRec(i) : !taper && rk !== 'cr' && ((i + 1) % (c + 1) === 0 && (!hasEvent || i < N - 2) || (last && !hasEvent)) && ch.tplC !== 'cforma'; if (rec) recN++;
@@ -1379,7 +1415,7 @@ function generateMulti(p, ch) {
     } else {
       O.forEach(o => o.days.forEach(d => put(d, { type: o.sport === 'pesi' ? 'PESI' : 'ALTRO', slot: 'S', min: 60, flags: { name: o.name, level: o.level } })));
       const hs = new Set(O.filter(o => o.level === 'intenso').flatMap(o => o.days)), mid = new Set(O.filter(o => o.level === 'medio').flatMap(o => o.days));
-      const freeD = a => { const x = okd(a).filter(d => !hs.has(d) || p.hardDates && dbl.includes(d)); return x; }, bd = both ? freeD(p.days) : [], rd = freeD(p.runDays);
+      const freeD = a => { const x = okd(a).filter(d => !hs.has(d) || dbl.includes(d)); return x; }, bd = both ? freeD(p.days) : [], rd = freeD(p.runDays);
       const tot = ch.hours * 60 * (rec ? .65 : [.95, 1.05, 1.12][w.pos % 3]) * (rk === 'cr' ? .6 : pre ? .75 : 1);
       /* minuti di corsa: mai più del 10% (5%) oltre la settimana più lunga già fatta */
       const want = tot * wc; let vol = rec ? Math.min(want, peak * .7) : peak ? Math.min(want, grow(peak)) : Math.min(want, Math.max(novice ? 60 : 45, cur * 1.05)); if (!rec && rk === 'cr') vol = Math.min(vol, cur || vol);
@@ -1388,6 +1424,8 @@ function generateMulti(p, ch) {
       /* lunghi */
       if (both && wb >= .35 && bd.length) lb = bd.includes(p.long) ? p.long : bd[bd.length - 1];
       if ((!both || wc >= .35 || (ch.hard && runRace)) && rd.length && rk !== 'cr') { lr = rd.includes(p.runLong) && p.runLong !== lb ? p.runLong : rd.filter(d => d !== lb).pop(); }
+      /* un solo giorno di corsa: lungo e qualità si alternano, altrimenti il piano sarebbe solo corsa facile */
+      if (!rec && !taper) lc++; const lone = rd.length === 1 && lr != null && !rec && !first && !pre && !novice && !back && !p.runInj && !(ch.hard && !ch.hard.corsa) && i >= (ch.easyN || 0) && !(LT && ['mezza', 'maratona'].includes(dist) && lc % 3 !== 1) && lc % 2 === 1; if (lone) lr = undefined;
       const cap = { c5k: 75, c10k: 90, cmezza: 120, cmaratona: 165, cprinc: runRace && ch.hard ? { mezza: 90, maratona: 120 }[dist] || 60 : 60 }[ch.tplC] || 85;
       let lrMin = lr == null ? 0 : clamp(Math.round(vol * (big && ch.lowGrow && vol < 150 ? .5 : big ? .4 + .07 * Math.min(1, i / (N * .6)) : rd.length >= 4 ? .36 : rd.length === 3 ? .42 : .55) / 5) * 5, novice ? 25 : 30, cap);
       let lw = null;
@@ -1397,8 +1435,9 @@ function generateMulti(p, ch) {
         else { const pl = lastL ? lastL + clamp(Math.ceil((LT - lastL) / loadLeft(i) / 5) * 5, 0, p.runInj || novice ? 5 : 10) : r5(s0); lrMin = Math.max(pl, Math.min(lrMin, lastL ? lastL + 10 : lrMin)); }
         if (RQ && i > 0 && !rec) { const k = pre ? 'pre' : dist === 'maratona' && i === N - 3 ? 'giu' : loadLeft(i); lw = longWork(dist, k, p.runInj); if (lw && typeof k === 'number' && k % 2 === 0 && ch.maxHard >= 2 && !both && rd.length >= 4 && p.runExp !== 'più di 5') lw = null; }
         if (!rec && !pre && !(dist === 'maratona' && i === N - 3)) { lrMin = fitKm(lrMin, lw, loadLeft(i)); lastL = Math.max(lastL, lrMin); }
-        const tk = lrMin + 50 + (rd.length > 2 ? RQ ? 50 : 30 : 0); vol = Math.max(vol, rec || pre ? lrMin + (RQ ? 50 : 30) + (RQ && rd.length > 2 ? 30 : 0) : Math.min(Math.max(peak ? grow(peak) : 0, cur * 1.05), tk));
+        const tk = lrMin + (rd.length > 2 ? 50 : 65) + (rd.length > 2 ? RQ ? 50 : 30 : 0); vol = Math.max(vol, rec || pre ? lrMin + (RQ ? 50 : 30) + (RQ && rd.length > 2 ? 30 : 0) : Math.min(Math.max(peak ? grow(peak) : 0, cur * 1.05), tk));
       }
+      if (both && bd.length === 1 && lb != null && !rec && !first && !pre && !back && !(ch.hard && !ch.hard.bici) && (!mainRun || wb >= .4) && lc % (hasEvent && !runRace ? 3 : 2) === 1) lb = undefined;   /* un solo giorno utile in bici: lungo e qualità si alternano */
       const bv = tot * wb; let lbMin = lb == null ? 0 : clamp(Math.round(bv * .45 / 15) * 15, 60, 240);
       if (lb != null && hasEvent && !runRace && p.raceH) { const tg = clamp(Math.round(p.raceH * 60 * .85 / 15) * 15, 90, 300), s0 = Math.min(90, tg); let m = pre ? tg * .7 : s0 + (tg - s0) * Math.min(1, i / Math.max(1, N - 3)); if (rec) m *= .6; lbMin = clamp(Math.round(m / 15) * 15, 60, 300); w.longMin = lbMin; }
       if (lb != null && runRace && ch.hard) lbMin = Math.min(lbMin, rk === 'cs' || pre ? 90 : 120);   /* gara di corsa: la bici non deve togliere forze al lungo */
@@ -1408,7 +1447,7 @@ function generateMulti(p, ch) {
       const noQ = i < (ch.easyN || 0) || (ch.hard && !ch.hard.corsa) || !ch.maxHard;
       if (RQ && !testC && !p.runInj && !noQ && (rec || pre) && rd.length > 1 && !(both && !ch.hard && wc < .3)) Q.push(pre && dist === '5k' ? 'CVO2' : 'CSOG');
       if (!rec && !first && rk !== 'cr' && i >= (ch.easyN || 0)) {
-        const q = ch.maxHard || 1; hr = !both ? q : wc < .3 ? 0 : clamp(Math.round(q * wc), q > 1 ? 1 : 0, wb >= .3 && q > 1 ? q - 1 : q); if (both && q === 1 && wc >= .3) hr = i % 2 === (mainRun ? 0 : 1) ? 1 : 0; hb = both ? q - hr : 0;
+        const q = ch.maxHard || 1; hr = !both ? q : wc < .3 ? 0 : clamp(Math.round(q * wc), q > 1 ? 1 : 0, wb >= .3 && q > 1 ? q - 1 : q); if (both && q === 1 && wc >= .3) hr = wc >= .5 ? (lc % 3 === 2 ? 0 : 1) : lc % 2 === (mainRun ? 0 : 1) ? 1 : 0; if (lone) hr = 1; hb = both ? q - hr : 0;
         if (ch.hard) { hr = Math.min(ch.hard.corsa, novice || rd.length < 2 ? 1 : 3); hb = both ? ch.hard.bici : 0; }
         if (p.runInj) hr = Math.min(1, hr);
         const kr = runKeys(rk, ch.runFocus, dist), kb = !both ? [] : kind === 'polar' ? ['VO2', 'SOGLIA'] : keyTypes({ kind }, ch.focus);
@@ -1426,12 +1465,13 @@ function generateMulti(p, ch) {
       if (Q.filter(t => RUN.has(t) && t !== 'CTEST').length > 1 && lrMin + peekMin() > vol * 1.05) { const k = Q.map(t => RUN.has(t) && t !== 'CTEST').lastIndexOf(true); Q.splice(k, 1); }
       if (lr != null) hard.add(lr);
       const runT = [], doneD = { bici: new Set(lb != null ? [lb] : []), corsa: new Set(lr != null ? [lr] : []) };
-      Q.forEach(t => {
+      const missQ = new Set(); Q.forEach((t, qi) => {
         const sp = RUN.has(t) ? 'corsa' : 'bici', cand = (sp === 'corsa' ? rd : bd).filter(d => !doneD[sp].has(d)); let best = null, bs = 1e9;
         for (const d of cand) { let sc = d * .01; for (const h of hard) { if (h === d) sc += 9; else if (Math.abs(h - d) === 1) sc += h === lr ? 2.5 : 3; } if (lb != null && Math.abs(lb - d) === 1) sc += .5; if (lb === d) sc += 4; if (mid.has(d)) sc += 2; if (ses[d].some(x => isTrain(x.type))) sc += 1.5; if (sc < bs) { bs = sc; best = d; } }
-        if (best == null || bs >= (TESTS.has(t) ? 9 : 5.4)) return;   /* stretta tra due giorni pesanti: diventa facile */
+        const need = !back && !(novice && sp === 'corsa') && !TESTS.has(t) && !rec && !pre && !(sp === 'corsa' && rk === 'csup') && !Q.slice(0, qi).some(x => !TESTS.has(x) && RUN.has(x) === RUN.has(t) && ![...missQ].includes(x)) && (sp === 'corsa' ? mainRun || wc >= .4 : !mainRun || wb >= .4);   /* almeno una seduta di qualità a settimana per lo sport che conta */
+        if (best == null || bs >= (TESTS.has(t) || need ? 9 : 5.4)) { missQ.add(t); return; }   /* stretta tra due giorni pesanti: diventa facile */
         doneD[sp].add(best); if (HARD.has(t)) hard.add(best);
-        const x = { type: t, step: TESTS.has(t) ? 0 : step(t), flags: t === 'CGARA' ? { dist } : novice && t === 'CMED' ? { nov: true } : {} }; if (RQ && (rec || pre) && RRCL[t] && !p.runInj) { x.flags = { rcl: true }; x.step = 0; if (used[t] > 0 && !rec) used[t]--; } put(best, x); if (sp === 'corsa') runT.push(minutesOf({ ...x, rec }));
+        const x = { type: t, step: TESTS.has(t) ? 0 : step(t), flags: t === 'CGARA' ? { dist } : novice && t === 'CMED' ? { nov: true } : lite && sp === 'bici' && !TESTS.has(t) ? { cap: 60 } : {} }; if (RQ && (rec || pre) && RRCL[t] && !p.runInj) { x.flags = { rcl: true }; x.step = 0; if (used[t] > 0 && !rec) used[t]--; } put(best, x); if (sp === 'corsa') runT.push(minutesOf({ ...x, rec }));
       });
       /* senza gara: qualche lungo finisce in progressione */
       if (lr != null && !runRace && !rec && !first && !novice && !back && !p.runInj && lrMin >= 60 && rk !== 'csup') { const each = ch.tplC === 'csoglia' ? 2 : 3; if (i % each === 1) lw = { lq: 'p', ln: 1, lm: ch.tplC === 'csoglia' ? 20 : 15 }; }
@@ -2759,14 +2799,17 @@ function addOpts(d, over) {
   const gq = f.raceType ? { goal: 'gara', sport: f.sport, raceType: f.raceType, event: f.event, goalT: run || f.raceType === 'salita' ? f.goalT || null : null, age: q.age ?? d.ath.questionnaire?.age, ...(run ? { runExp: f.exp, runKm: f.cur === '' ? null : f.cur, runDays: f.days, runInj: f.inj, times: { ...(d.ath.questionnaire?.times || {}), ...(f.t10 ? { '10k': f.t10 } : {}) } } : { exp: f.exp, climbKm: +f.climbKm || null, raceElev: +f.elev || null, bikeKg: +f.bikeKg || null }) } : null;
   const gs = gq?.goalT ? goalSec(gq) : null; if (gq?.goalT && !gs) return { err: 'Tempo obiettivo non valido: usa ore:minuti:secondi, per esempio 1:45:00' };
   let thr = null, ftp = null; if (run) { thr = parsePace(f.pace); if (f.pace && !thr) return { err: 'Passo non valido: usa minuti:secondi, per esempio 4:35' }; const t = f.t10 ? parseGoal(f.t10, 10) : null; if (f.t10 && !t) return { err: 'Tempo sui 10 km non valido: usa minuti:secondi' }; if (!thr && t) thr = thrFromRace(10, t); } else ftp = +f.ftp || null;
-  const minNow = f.cur === '' ? null : run ? f.cur * (thr || 330) * 1.25 / 60 : f.cur * 60, rc = !!f.raceType && !ev, lv0 = sportLevel(f.sport, f.now, f.exp, minNow), level = over?.level || (rc && lv0 === 'facile' && f.exp !== 'meno di 1 anno' ? 'graduale' : lv0), have = keysPerWeek(d.ses.filter(s => s.status === 'prevista'), f.from), mainNew = rc || (!ev && f.main === 'new');
+  const minNow = f.cur === '' ? null : run ? f.cur * (thr || 330) * 1.25 / 60 : f.cur * 60, rc = !!f.raceType && !ev, lv0 = sportLevel(f.sport, f.now, f.exp, minNow), grow = !f.raceType, level = over?.level || ((rc || grow) && lv0 === 'facile' && f.exp !== 'meno di 1 anno' ? 'graduale' : lv0), have = keysPerWeek(d.ses.filter(s => s.status === 'prevista'), f.from), mainNew = rc || (!ev && f.main === 'new');
   const E2 = ['2-5', 'più di 5'], oldExp = run ? q.exp : q.runExp, hTot = (+d.plan.params?.choice?.hours || +q.hours || 5) + (f.keep === '1' ? 0 : f.hours), expert = E2.includes(f.exp) && E2.includes(oldExp) && hTot >= 8, oh = othersOf({ others: q.others }).filter(x => x.level === 'intenso' && !sameSport(x, f.sport)).reduce((n, x) => n + (x.days.length || x.times), 0);
   let total = over?.total || Math.max(1, (expert ? 3 : 2) - (oh >= 2 ? 1 : 0)); if (!mainNew && !over) total = Math.max(total, have);
-  const want = rc ? (f.days.length >= 4 && E2.includes(f.exp) ? 2 : 1) : level === 'pieno' ? (f.days.length >= 3 ? 2 : 1) : 1, sp = over?.hNew != null ? { nuovo: over.hNew, attuale: over.hOld } : rc ? { nuovo: Math.min(want, total), attuale: f.same !== '0' ? have : Math.max(0, Math.min(Math.max(1, have), total - want)) } : splitHard(total, have, want, mainNew), long = f.long === 'no' ? null : f.long === 'auto' ? (rc && f.days.some(x => x > 4) ? Math.max(...f.days) : f.days.length >= 2 ? bestLong(f.days, (() => { const L = d.ses.filter(s => isLong(s.type) && s.date >= f.from); return L.length ? dow(L[0].date) : null; })()) : null) : +f.long;
+  const want = rc ? (f.days.length >= 4 && E2.includes(f.exp) ? 2 : 1) : level === 'pieno' ? (f.days.length >= 3 ? 2 : 1) : 1, sp = over?.hNew != null ? { nuovo: over.hNew, attuale: over.hOld } : rc ? { nuovo: Math.min(want, total), attuale: f.same !== '0' ? have : Math.max(0, Math.min(Math.max(1, have), total - want)) } : grow && !mainNew ? splitGoal(have, want) : splitHard(total, have, want, mainNew), long = f.long === 'no' ? null : f.long === 'auto' ? (rc && f.days.some(x => x > 4) ? Math.max(...f.days) : f.days.length >= 2 ? bestLong(f.days, (() => { const L = d.ses.filter(s => isLong(s.type) && s.date >= f.from); return L.length ? dow(L[0].date) : null; })()) : null) : +f.long;
   const R = []; if (f.cur !== '' && f.now.n && run && Math.abs(f.cur - (f.now.km || f.now.min / 6)) > Math.max(8, f.cur * .4)) R.push(`I km dichiarati (${f.cur}) non tornano con quelli registrati (${Math.round(f.now.km || f.now.min / 6)}): controlla prima di applicare.`);
-  if (!(rc && f.same !== '0') && sp.nuovo < want && level !== 'facile') R.push(`Sedute dure: il totale è ${total}. ${mainNew ? '' : `Per proteggere lo sport principale, ${spN[f.sport]} ne riceve ${sp.nuovo || 'nessuna'}. Se vuoi, cambia la divisione qui sotto.`}`);
+  if (!(rc && f.same !== '0') && !(grow && !mainNew) && sp.nuovo < want && level !== 'facile') R.push(`Sedute dure: il totale è ${total}. ${mainNew ? '' : `Per proteggere lo sport principale, ${spN[f.sport]} ne riceve ${sp.nuovo || 'nessuna'}. Se vuoi, cambia la divisione qui sotto.`}`);
+  if (grow && level === 'facile') R.push(`${spN[f.sport][0].toUpperCase() + spN[f.sport].slice(1)} parte da principiante: le prime 6 settimane sono solo facili, poi una seduta di qualità a settimana. Se è già allenato, cambia "Punto di partenza" qui sotto.`);
+  if (grow && !over && have > sp.attuale) R.push(`Totale massimo 3 sedute dure a settimana: ${run ? 'la bici' : 'la corsa'} passa da ${have} a ${sp.attuale}. Puoi cambiare la divisione qui sotto.`);
+  if (grow && !sp.nuovo) R.push(`Con zero sedute dure ${spI[f.sport]} il piano ha solo sedute facili: l'obiettivo scelto non si allena.`);
   if (long != null && !f.days.includes(long)) return { err: 'Il giorno del lungo non è tra i giorni scelti' };
-  const others = othersOf({ others: q.others }); return { o: { sport: f.sport, from: f.from, days: f.days, long, dbl: f.dbl, hours: f.hours, curMin: minNow || 0, level, exp: f.exp, inj: f.inj, hNew: sp.nuovo, hOld: sp.attuale, keep: f.keep === '1', tpl: f.tpl, race: f.raceType ? { type: f.raceType, event: f.event, h: +f.raceH || (gs ? +(gs / 3600).toFixed(2) : null) } : null, stop: f.after !== 'go', same: rc && f.same !== '0', longRun: Math.max(0, ...d.acts.filter(a => (run ? isRunAct(a) : isRide(a)) && a.date > addDays(today, -42) && a.date <= today).map(a => +a.minutes || 0)), opt: run && f.opt, ease: !!over?.ease, test: run ? f.t1 || (!thr && !d.ath.run?.pace) : !ftp && !d.ath.ftp, testOld: run ? !d.ath.ftp : !d.ath.run?.pace, thr: thr || d.ath.run?.pace, focus: null, others, maxWk: q.maxWk, maxWe: q.maxWe, varied: q.varied !== false, proto: d.ath.proto }, info: { level, total, have, R, thr, ftp, mainNew, gq, gs } };
+  const others = othersOf({ others: q.others }); return { o: { sport: f.sport, from: f.from, days: f.days, long, dbl: f.dbl, hours: f.hours, curMin: minNow || 0, level, exp: f.exp, inj: f.inj, hNew: sp.nuovo, hOld: sp.attuale, keep: f.keep === '1', tpl: f.tpl, race: f.raceType ? { type: f.raceType, event: f.event, h: +f.raceH || (gs ? +(gs / 3600).toFixed(2) : null) } : null, stop: f.after !== 'go', same: rc && f.same !== '0', longRun: Math.max(0, ...d.acts.filter(a => (run ? isRunAct(a) : isRide(a)) && a.date > addDays(today, -42) && a.date <= today).map(a => +a.minutes || 0)), must: grow && sp.nuovo > 0, opt: run && f.opt, ease: !!over?.ease, test: run ? f.t1 || (!thr && !d.ath.run?.pace) : !ftp && !d.ath.ftp, testOld: run ? !d.ath.ftp : !d.ath.run?.pace, thr: thr || d.ath.run?.pace, focus: null, others, maxWk: q.maxWk, maxWe: q.maxWe, varied: q.varied !== false, proto: d.ath.proto }, info: { level, total, have, R, thr, ftp, mainNew, gq, gs } };
 }
 function addPreview(d) {
   const { res: r, info: I, o } = ui.add, run = o.sport === 'corsa', A = { ftp: d.ath.ftp, lthr: d.ath.lthr, run: { ...(d.ath.run || {}), ...(I.thr ? { pace: I.thr } : {}) } }, num = (id, v) => `<input type="number" id="${id}" min="0" max="3" value="${v}">`;
@@ -2777,7 +2820,7 @@ function addPreview(d) {
     const x = run ? distReady(I.gq.raceType, r.sessions, d.acts, I.gq.event, today, I.thr || d.ath.run?.pace) : null, e = I.gs ? withDist(goalEval(I.gq, I.gs, { start: o.from, run: { pace: I.thr || d.ath.run?.pace, times: run ? secTimes(I.gq) : {} }, ftp: I.ftp || d.ath.ftp, kg: d.ath.weight }), x) : null, m = ui.add.gm || defMode(e?.v);
     gh = `<div class="msg" id="addg"><b>Obiettivo: ${raceN({ kind: run ? 'run' : 'climb', type: I.gq.raceType })}</b> <span class="small muted">· lo vedi solo tu</span>${distHtml(x, I.gq.raceType)}${e ? verdictHtml(e, I.gs) + goalFields(e, null, m) : '<p class="small muted" style="margin:8px 0 0">Per il giudizio sul tempo, scrivi il tempo obiettivo nel modulo.</p>'}</div>`;
   }
-  return `<div class="card f" id="addp"><h3>Anteprima</h3>${gh}${[...I.R, ...r.reasons].map(x => `<div class="msg">${esc(x)}</div>`).join('')}
+  return `<div class="card f" id="addp"><h3>Anteprima</h3>${gh}${[...new Set([...I.R, ...r.reasons, ...planCheck(r.weeks, r.sessions, { from: o.from, sport: [o.sport], days: { [o.sport]: o.days }, dbl: o.dbl, others: o.others.filter(x => !sameSport(x, o.sport)), quality: { [o.sport]: o.level !== 'facile' } })])].map(x => `<div class="msg">${esc(x)}</div>`).join('')}
   ${r.same && r.heavy ? `<div class="msg"><b>${o.ease ? `${run ? 'Bici' : 'Corsa'} alleggerita in ${r.heavy} ${r.heavy === 1 ? 'settimana' : 'settimane'}` : `${r.heavy} ${r.heavy === 1 ? 'settimana molto carica' : 'settimane molto cariche'}`}</b><p class="small muted" style="margin:4px 0 8px">${o.ease ? `In quelle settimane resta una sola seduta dura ${run ? 'in bici' : 'di corsa'}, il resto è facile.` : `Due corse impegnative e più di una seduta dura in bici. Consiglio di lasciarne una sola in bici.`}</p><button class="btn sec" data-act="addease" data-id="${d.ath.id}" data-v="${o.ease ? 0 : 1}">${o.ease ? `Lascia ${run ? 'la bici' : 'la corsa'} com'era` : `Alleggerisci ${run ? 'la bici' : 'la corsa'}`}</button></div>` : ''}
   <label><span class="lab">Punto di partenza</span><select id="a_level">${Object.entries(LEVN).map(([k, l]) => `<option value="${k}" ${k === o.level ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <div class="row"><label style="flex:1" ${r.same && run ? 'hidden' : ''}><span class="lab">Dure a sett., bici</span>${num('a_hb', run ? o.hOld : o.hNew)}</label><label style="flex:1" ${r.same && !run ? 'hidden' : ''}><span class="lab">Dure a sett., corsa</span>${num('a_hc', run ? o.hNew : o.hOld)}</label></div>
@@ -3178,6 +3221,12 @@ function multiFields(c) {
   ${both ? '' : `<label><span class="lab">Sedute dure a settimana</span><input type="number" id="c_hard" min="1" max="3" value="${c.maxHard}"></label>`}
   <label><span class="lab">Focus nella corsa</span><select id="c_rfocus"><option value="">Nessuno</option>${Object.entries(RFOCN).map(([k, l]) => `<option value="${k}" ${k === c.runFocus ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
 }
+/* controllo della bozza: avvisa se il piano non allena l'obiettivo o non usa i giorni scelti */
+function draftCheck(p) {
+  const q = ui.q2 || {}, c = ui.choice || {}, sp = q.sport === 'entrambe' ? ['bici', 'corsa'] : [q.sport || 'bici'], runRace = q.goal === 'gara' && isRunRace(q.raceType);
+  return planCheck(p.weeks, p.sessions, { from: p.start, sport: sp, days: { bici: q.days || [], corsa: q.runDays || [] }, dbl: q.double || [], others: q.others, hours: +c.hours || +q.hours,
+    quality: { bici: !['rientro', 'principiante'].includes(c.tplB || c.template) && !(sp.length > 1 && (runRace || q.main === 'corsa')), corsa: !['csup', 'cprinc', 'crientro'].includes(c.tplC) } });
+}
 function vNewPlan(d) {
   const q = d.ath.questionnaire || {};
   const extra = `<h3 style="margin-top:22px">Test e partenza</h3>
@@ -3198,7 +3247,7 @@ function vNewPlan(d) {
   }
   if (ui.plan) {
     const p = ui.plan;
-    h += `<div class="card"><h3>3 · Bozza: ${esc(TEMPLATES[p.template].nome)}, ${p.weeks.length} settimane</h3><p class="small muted">Dal ${ddmm(p.start)} al ${ddmm(p.end)}</p>${p.weeks.map((w, i) => `<div class="day"><div class="d">S${i + 1}<small>${ddmm(w.start)}</small></div><div><b>${esc(w.phase)}</b>${w.rec && !/scarico/i.test(w.phase) ? ' · scarico' : ''}<div class="x">${sortS(p.sessions.filter(s => s.week === i)).map(s => `${GG[dow(s.date)]} ${nameOf(s)}${isTrain(s.type) && !isRace(s.type) ? ' ' + szT(s, d) : ''}`).join(' · ')}<br>Totale: ${fmMin(p.sessions.filter(s => s.week === i && isTrain(s.type) && !isRace(s.type)).reduce((a, s) => a + s.min, 0))}${w.runMin ? `<br>Corsa: ${kmSum(p.sessions.filter(s => s.week === i), d.ath.run?.pace)}` : ''}</div></div></div>`).join('')}
+    h += `<div class="card"><h3>3 · Bozza: ${esc(TEMPLATES[p.template].nome)}, ${p.weeks.length} settimane</h3><p class="small muted">Dal ${ddmm(p.start)} al ${ddmm(p.end)}</p>${draftCheck(p).map(x => `<div class="msg">${esc(x)}</div>`).join('')}${p.weeks.map((w, i) => `<div class="day"><div class="d">S${i + 1}<small>${ddmm(w.start)}</small></div><div><b>${esc(w.phase)}</b>${w.rec && !/scarico/i.test(w.phase) ? ' · scarico' : ''}<div class="x">${sortS(p.sessions.filter(s => s.week === i)).map(s => `${GG[dow(s.date)]} ${nameOf(s)}${isTrain(s.type) && !isRace(s.type) ? ' ' + szT(s, d) : ''}`).join(' · ')}<br>Totale: ${fmMin(p.sessions.filter(s => s.week === i && isTrain(s.type) && !isRace(s.type)).reduce((a, s) => a + s.min, 0))}${w.runMin ? `<br>Corsa: ${kmSum(p.sessions.filter(s => s.week === i), d.ath.run?.pace)}` : ''}</div></div></div>`).join('')}
     <p class="small muted" style="margin-top:10px">Dopo l'attivazione puoi modificare ogni seduta dalla scheda Piano.${d.plan ? ' Il piano attivo attuale verrà archiviato.' : ''}</p><div class="row"><button class="btn" data-act="activate" data-id="${d.ath.id}">Attiva piano</button><button class="btn sec" data-act="discard">Scarta</button></div></div>`;
   }
   return h;
