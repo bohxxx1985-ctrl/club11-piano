@@ -102,6 +102,7 @@ select,input[type=number],input[type=date],input[type=text]{min-height:44px;font
 .chip:hover{border-color:var(--mu)}
 .chip[aria-pressed=true]{border-color:var(--lime);color:var(--lime)}
 .warn{color:var(--r);font-weight:600}
+.exl{border-left:3px solid var(--lime);padding-left:12px;margin-top:14px}
 .done{background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-top:4px}
 .cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .cmp div{background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:8px 10px}
@@ -225,9 +226,9 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '2.6.1';
-const APP_DATE = '31/12/2026';
-const SERVER_VERSION = '2.6.1';
+const APP_VERSION = '2.6.2';
+const APP_DATE = '01/01/2027';
+const SERVER_VERSION = '2.6.2';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
@@ -1561,6 +1562,8 @@ const isRunAct = a => /Run/i.test(a.type || '');
    prendendo la FC dall'altra se manca */
 const tmin = a => { const m = /T(\d\d):(\d\d)/.exec(a.start_local || ''); return m ? +m[1] * 60 + +m[2] : null; };
 function dedupActivities(acts) {
+  /* fatica scritta dall'atleta nell'app: vale più di quella di Intervals, che a ogni sincronizzazione riscrive la riga */
+  acts.forEach(a => { if (a.analysis?.rpe) a.rpe = a.analysis.rpe; });
   const out = [], rides = acts.filter(a => isRide(a) || isRunAct(a)).sort((a, b) => (a.start_local || '').localeCompare(b.start_local || ''));
   const drop = new Set();
   for (let i = 0; i < rides.length; i++) for (let j = i + 1; j < rides.length; j++) {
@@ -1946,8 +1949,8 @@ const DOSEN = { mid: 'a ritmo medio', thr: 'a soglia', vo2: 'in VO2max', ana: 'm
 /* tipo valido: la correzione a mano vince sempre */
 const anType = a => a.analysis?.fix || a.analysis?.t || null;
 function anText(a) {
-  const x = a.analysis; if (!x) return ''; const t = anType(a), w = x.w || {}, W = Object.entries(DOSEN).filter(([k]) => w[k] >= 3).map(([k, l]) => `${Math.round(w[k])}' ${l}`).slice(0, 2);
-  const nm = x.fix ? NOME[x.fix] : x.lab && !t ? x.lab + (x.int ? ` · ${x.int}` : '') : `${x.conf === 'alta' ? '' : 'probabile '}${x.lab || NOME[t] || ''}`; return [nm.charAt(0).toUpperCase() + nm.slice(1), ...(x.fix ? [] : W)].filter(Boolean).join(' · ');
+  const x = a.analysis, t = anType(a); if (!x || (!t && !x.lab)) return ''; const w = x.w || {}, W = Object.entries(DOSEN).filter(([k]) => w[k] >= 3).map(([k, l]) => `${Math.round(w[k])}' ${l}`).slice(0, 2);
+  const nm = x.fix ? NOME[x.fix] : x.lab && !t ? x.lab + (x.int ? ` · ${x.int}` : '') : `${x.conf === 'alta' || x.ok ? '' : 'probabile '}${x.lab || NOME[t] || ''}`; return [nm.charAt(0).toUpperCase() + nm.slice(1), ...(x.fix ? [] : W)].filter(Boolean).join(' · ');
 }
 const longFrom = (acts, run) => { const L = acts.filter(run ? isRunAct : isRide).map(a => +a.minutes || 0).filter(m => m >= 20), m = L.length >= 5 ? [...L].sort((x, y) => x - y)[L.length >> 1] : 0; return Math.max(run ? 65 : 100, Math.min(run ? 95 : 180, Math.round(m * 1.4))); };
 
@@ -2086,8 +2089,8 @@ function adaptExtra(today, x) {
   const { ses, acts, matched, ev } = x, out = [], y = addDays(today, -1), src = [];
   acts.filter(a => a.date >= y && a.date <= today).forEach(a => {
     const an = a.analysis, s = ses.find(q => q.actual?.activity_id === a.id); if (s) { const ow = otherWork(s, a); if (!(ow?.harder)) return; } else if (matched?.has(a.id) || a.session_id) return;
-    if (!an) return; const g = GRP(anType(a)), run = isRunAct(a), dose = an.fix ? Math.max(.7, an.dose || 0) : an.dose || 0, sport = run ? 'corsa' : isRide(a) ? 'bici' : 'altro', hard = sport === 'altro' ? an.int === 'intenso' : (g === 'soglia' || g === 'vo2') ? dose >= .6 : g === 'medio' || g === 'salita' ? dose >= .8 : g === 'lungo' || (+a.load || 0) >= 80;
-    if (hard && (an.conf !== 'bassa' || (+a.load || 0) >= 80 || an.fix)) src.push({ ref: `x:${a.id}`, date: a.date, g, sport, dose, min: a.minutes, txt: `${s ? 'Al posto della seduta prevista' : 'Fuori programma'} il ${adm(a.date)}: ${anText(a)}, ${a.minutes}'.` });
+    if (!an) return; const g = GRP(anType(a)), run = isRunAct(a), dose = an.fix ? Math.max(.7, an.dose || 0) : an.dose || 0, sport = run ? 'corsa' : isRide(a) ? 'bici' : 'altro', tough = (+a.rpe || 0) >= 8 && (+a.minutes || 0) >= 30, hard = sport === 'altro' ? an.int === 'intenso' : tough || ((g === 'soglia' || g === 'vo2') ? dose >= .6 : g === 'medio' || g === 'salita' ? dose >= .8 : g === 'lungo' || (+a.load || 0) >= 80);
+    if (hard && (an.conf !== 'bassa' || (+a.load || 0) >= 80 || an.fix || tough)) src.push({ ref: `x:${a.id}`, date: a.date, g, sport, dose, min: a.minutes, txt: `${s ? 'Al posto della seduta prevista' : 'Fuori programma'} il ${adm(a.date)}: ${anText(a)}, ${a.minutes}'${a.rpe ? `, fatica ${a.rpe}/10` : ''}.` });
   });
   ses.filter(s => s.type === 'PESI' && s.status === 'fatta' && s.date >= y && s.date <= today && s.actual?.legs && (s.actual.rpe || 0) >= 7).forEach(s => src.push({ ref: `l:${s.id}`, date: s.date, g: null, sport: 'altro', txt: `Pesi per le gambe il ${adm(s.date)}, fatica ${s.actual.rpe}/10.` }));
   for (const e of src) {
@@ -2378,7 +2381,7 @@ async function analyzeActs(db, iv, ath, acts, today, log = []) {
   for (const a of L) {
     const sp = isRide(a) || isRunAct(a); if (sp && n >= 5) continue; const old = a.analysis || {}; let streams = null;
     if (sp) { n++; try { streams = await iv.get(`/activity/${a.id}/streams.json?types=time,watts,heartrate,velocity_smooth,distance,altitude,cadence`); } catch (e) { log.push('dati al secondo non letti: ' + (e.message || e)); } }
-    const r = analyzeAct(a, { ftp: ath.ftp, lthr: ath.lthr, pace: ath.run?.pace, rlthr: ath.run?.lthr, streams, longMin: longFrom(acts, isRunAct(a)) }); if (sp) r.n = (old.n || 0) + 1; if (old.fix) r.fix = old.fix;
+    const r = analyzeAct(a, { ftp: ath.ftp, lthr: ath.lthr, pace: ath.run?.pace, rlthr: ath.run?.lthr, streams, longMin: longFrom(acts, isRunAct(a)) }); if (sp) r.n = (old.n || 0) + 1; ['fix', 'ok', 'rpe'].forEach(q => { if (old[q]) r[q] = old[q]; });
     await db.update('activities', { analysis: r }, { athlete_id: ath.id, id: a.id }); a.analysis = r; k++;
   }
   return k;
@@ -2439,7 +2442,19 @@ async function logMod(db, aid, b, by, today) {
   await db.insert('adaptations', [{ athlete_id: aid, plan_id: pl?.id ?? null, date: today, level: ch.length > 1 || b.big ? 'piano' : 'seduta', kind: 'coach', ref: `c:${now}:${Math.random().toString(36).slice(2, 7)}`, title: String(b.title || 'Modifica del coach').slice(0, 200), reasons: (Array.isArray(b.reasons) ? b.reasons : []).filter(r => typeof r === 'string' && r.trim()).map(r => r.slice(0, 500)).slice(0, 12), changes: ch, status: 'applicata', decided_at: now, decided_by: by }]); return { ok: true };
 }
 /* correzione a mano del tipo di un'attività */
-async function setActType(db, aid, id, type) { const [a] = await db.select('activities', { eq: { athlete_id: aid, id: String(id) } }); if (!a) throw new Error('Attività non trovata'); if (type && !NOME[type]) throw new Error('Tipo non valido'); const x = { ...(a.analysis || { v: ANV, conf: 'bassa' }) }; if (type) x.fix = type; else delete x.fix; await db.update('activities', { analysis: x }, { athlete_id: aid, id: String(id) }); return { ok: true }; }
+async function setActType(db, aid, id, type, by = null, today = null) {
+  const [a] = await db.select('activities', { eq: { athlete_id: aid, id: String(id) } }); if (!a) throw new Error('Attività non trovata'); if (type && type !== 'ok' && !NOME[type]) throw new Error('Tipo non valido');
+  const old = anType(a), x = { ...(a.analysis || {}) }; delete x.ok; if (type === 'ok') { x.ok = true; } else if (type && type !== x.t) x.fix = type; else { delete x.fix; if (type) x.ok = true; }
+  await db.update('activities', { analysis: x }, { athlete_id: aid, id: String(id) }); const now = anType({ analysis: x });
+  /* la correzione resta nello storico; se non si riesce a scriverla, vale lo stesso */
+  if (by && today && old !== now && now) try { const [pl] = await db.select('plans', { eq: { athlete_id: aid, status: 'attivo' } }), t = new Date().toISOString(); await db.insert('adaptations', [{ athlete_id: aid, plan_id: pl?.id ?? null, date: today, level: 'seduta', kind: 'tipo', ref: `t:${a.id}:${t}`, title: `Attività del ${a.date.slice(8)}/${a.date.slice(5, 7)}: è ${NOME[now]}`, reasons: [old ? `Prima risultava: ${NOME[old]}.` : 'Prima il tipo non era riconosciuto.'], changes: [], status: 'applicata', decided_at: t, decided_by: by }]); } catch (_) { /* vedi sopra */ }
+  return { ok: true };
+}
+/* fatica di un'attività fuori programma, scritta dall'atleta. Sta in "analysis" perché la sincronizzazione riscrive il resto della riga */
+async function setActRpe(db, aid, id, rpe) {
+  const v = Math.round(+rpe); if (!(v >= 1 && v <= 10)) throw new Error('Fatica da 1 a 10'); const [a] = await db.select('activities', { eq: { athlete_id: aid, id: String(id) } }); if (!a) throw new Error('Attività non trovata');
+  const o = a.analysis || {}, x = isRide(a) || isRunAct(a) ? { ...o } : { ...o, ...analyzeAct({ ...a, rpe: v }) }; x.rpe = v; await db.update('activities', { analysis: x, rpe: v }, { athlete_id: aid, id: String(id) }); return { ok: true };
+}
 
 /* diario: una riga per ogni seduta fatta o saltata. Si completa quando sono passati i due giorni di recupero, poi non cambia più */
 async function saveDiary(db, ath, plan, ses, W, acts, today) {
@@ -2740,7 +2755,8 @@ async function makeDemo() {
         case 'run': return setRun(db, iv, aid, b, demo.as);
         case 'adapt': return resolveAdapt(db, iv, aid, b.id, b.op, demo.as, demo.today);
         case 'logmod': return logMod(db, aid, b, demo.as, demo.today);
-        case 'acttype': return setActType(db, aid, b.id, b.type || null);
+        case 'acttype': return setActType(db, aid, b.id, b.type || null, demo.as, demo.today);
+        case 'actrpe': return setActRpe(db, aid, b.id, b.rpe);
         case 'endplan': return endPlan(db, iv, aid, !!b.delete);
         case 'resolve': return resolveDecision(db, iv, aid, b.date, b.approve, demo.as);
         case 'push': { const [a] = await db.select('athletes', { eq: { id: aid } }); const ses = await db.select('sessions', { eq: { athlete_id: aid } }); return pushToday(db, iv, a, ses, demo.today); }
@@ -3121,8 +3137,8 @@ function execHtml(x) {
   <div class="row" style="gap:4px;margin-top:6px">${x.reps.map((r, i) => `<span class="tag" style="border-color:${r.w == null ? 'var(--r)' : r.pace ? { low: 'var(--or)', high: 'var(--y)', ok: 'var(--g)' }[r.st] : r.w < r.lo ? 'var(--or)' : r.w > r.hi ? 'var(--y)' : 'var(--g)'};font-size:10.5px">R${i + 1} ${r.w == null ? '–' : r.pace ? fmPace(r.w) : r.w + ' W'}</span>`).join('')}</div></div>`;
 }
 function yesterdayCard(d) {
-  const y = addDays(today, -1), l = sortS(d.ses.filter(s => s.date === y && !ghost(s))); if (!l.length) return '';
-  return `<div class="card"><div class="lab">Ieri, ${longDate(y).toLowerCase()}: previsto → fatto</div>${l.map(s => { const a = s.actual || {}; return `<div class="row" style="justify-content:space-between;margin-top:8px"><span><b>${nameOf(s)}</b>${s.variant === 'ridotta' ? ' (ridotta)' : ''} <span class="small muted">${szT(s, d)}</span></span><span class="small ${s.status === 'fatta' ? 'ok' : 'warn'}">${s.status === 'fatta' ? `${doneT(s, a)}${a.load ? ` · ${Math.round(a.load)}` : ''}${a.exec ? ` · esec. ${a.exec.score}` : ''}` : STN[s.status]}</span></div>`; }).join('')}</div>`;
+  const y = addDays(today, -1), l = sortS(d.ses.filter(s => s.date === y && !ghost(s))), xs = extrasOf(d, y); if (!l.length && !xs.length) return '';
+  return `<div class="card"><div class="lab">Ieri, ${longDate(y).toLowerCase()}: previsto → fatto</div>${l.map(s => { const a = s.actual || {}; return `<div class="row" style="justify-content:space-between;margin-top:8px"><span><b>${nameOf(s)}</b>${s.variant === 'ridotta' ? ' (ridotta)' : ''} <span class="small muted">${szT(s, d)}</span></span><span class="small ${s.status === 'fatta' ? 'ok' : 'warn'}">${s.status === 'fatta' ? `${doneT(s, a)}${a.load ? ` · ${Math.round(a.load)}` : ''}${a.exec ? ` · esec. ${a.exec.score}` : ''}` : STN[s.status]}</span></div>`; }).join('')}${xs.map(a => exCard(a, d, '', d.ath.id === me && ui.tab !== 'atleti')).join('')}</div>`;
 }
 function trendsCard(d) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
@@ -3168,7 +3184,7 @@ function propCard(a, d, who) {
 const propCards = d => !prof.is_coach ? '' : d.ad.filter(a => a.status === 'proposta').map(a => propCard(a, d)).join('');
 /* modifiche applicate negli ultimi 3 giorni */
 function changesCard(d, coachView) {
-  const L = d.ad.filter(a => a.status === 'applicata' && [a.date, String(a.decided_at || '').slice(0, 10)].sort().pop() >= addDays(today, -2)); if (!L.length) return '';
+  const L = d.ad.filter(a => a.status === 'applicata' && a.kind !== 'tipo' && [a.date, String(a.decided_at || '').slice(0, 10)].sort().pop() >= addDays(today, -2)); if (!L.length) return '';
   return `<div class="card"><h3>Cosa è cambiato nel piano</h3>${L.slice(0, 5).map(a => `<div style="margin-top:12px"><b>${esc(a.title)}</b>${a.reasons.slice(0, 3).map(r => `<div class="small muted" style="margin-top:4px">${esc(r)}</div>`).join('')}${whyBox(a)}${a.changes.length ? `<details><summary class="small">Prima e dopo</summary>${chDays(a.changes, d)}</details>` : ''}${coachView && prof.is_coach && a.changes.length ? `<button class="add" data-adapt="${a.id}:annulla:${a.athlete_id}">Annulla</button>` : ''}</div>`).join('')}</div>`;
 }
 /* storico delle modifiche e risposta dell'atleta: solo coach */
@@ -3218,7 +3234,7 @@ const HW = { app: 'App', coach: 'Coach', atleta: 'Atleta', dati: 'Dati' };
 async function vHistory(d) {
   const aid = d.ath.id, from = addDays(today, -365), [A, D, C] = await Promise.all([db.select('adaptations', { eq: { athlete_id: aid } }).catch(() => null), db.select('decisions', { eq: { athlete_id: aid }, gte: { date: from } }), db.select('checkins', { eq: { athlete_id: aid }, gte: { date: from } })]), I = [], pc = (a, b) => `${b >= a ? '+' : ''}${((b / a - 1) * 100).toFixed(1).replace('.', ',')}%`, src = s => ({ test: 'da un test', manuale: 'inserita a mano', piano: 'dalla creazione del piano', questionario: 'dal questionario' })[s] || s || '';
   const ST = { proposta: ['da approvare', 'warn'], applicata: ['applicata', 'ok'], rifiutata: ['non applicata', 'muted'], annullata: ['annullata', 'muted'], scaduta: ['scaduta senza risposta', 'muted'] };
-  (A || []).map(normAd).forEach(a => I.push({ d: a.date, t: String(a.created_at || ''), who: a.kind === 'coach' ? 'coach' : 'app', lab: a.kind === 'coach' ? 'Modifica a mano' : LVN[a.level], h: esc(a.title), st: ST[a.status], why: a.reasons, ev: a.evd, ch: a.changes, undo: a.status === 'applicata' && d.plan && a.plan_id === d.plan.id && a.changes.some(c => c.to.date >= today) ? a.id : null, by: a.decided_by && a.kind !== 'coach' ? { applicata: 'Approvata dal coach', rifiutata: 'Rifiutata dal coach', annullata: 'Annullata dal coach' }[a.status] : null }));
+  (A || []).map(normAd).forEach(a => I.push({ d: a.date, t: String(a.created_at || ''), who: a.kind === 'tipo' ? (a.decided_by === aid ? 'atleta' : 'coach') : a.kind === 'coach' ? 'coach' : 'app', lab: a.kind === 'tipo' ? 'Tipo di attività' : a.kind === 'coach' ? 'Modifica a mano' : LVN[a.level], h: esc(a.title), st: ST[a.status], why: a.reasons, ev: a.evd, ch: a.changes, undo: a.status === 'applicata' && d.plan && a.plan_id === d.plan.id && a.changes.some(c => c.to.date >= today) ? a.id : null, by: a.decided_by && a.kind !== 'coach' && a.kind !== 'tipo' ? { applicata: 'Approvata dal coach', rifiutata: 'Rifiutata dal coach', annullata: 'Annullata dal coach' }[a.status] : null }));
   D.forEach(x => { const m = (x.changes || []).map(c => c.msg).filter(Boolean), c = x.components || {}, low = Object.entries(c.comp || {}).filter(([, v]) => v < 75).sort((a, b) => a[1] - b[1]).map(([k, v]) => `${RL[k]}: ${Math.round(v)}/100`); if (m.length) I.push({ d: x.date, t: String(x.decided_at || ''), who: 'app', lab: `Prontezza ${SEMN[x.sem]?.toLowerCase() || ''} ${x.score ?? ''}`, col: SEMC[x.sem], h: m.map(esc).join('<br>'), st: x.status === 'in_attesa' ? ST.proposta : x.status === 'rifiutata' ? ST.rifiutata : ST.applicata, by: x.status === 'approvata' ? 'Approvata dal coach' : null, why: [...(x.messages || []).filter(q => !m.includes(q)), ...(low.length ? [`Cosa ha abbassato la prontezza: ${low.join(', ')}.`] : [])] }); if (/ridotte/.test(x.week_msg || '')) I.push({ d: x.date, t: '', who: 'app', lab: 'Inizio settimana', h: esc(x.week_msg), why: [] }); });
   C.forEach(c => { const p = c.answers?.dolore; if (c.ill) I.push({ d: c.date, t: '', who: 'atleta', lab: 'Malanno', h: 'Ha segnalato un malanno', why: [] }); if (p && p.n >= 4) I.push({ d: c.date, t: '', who: 'atleta', lab: 'Dolore', h: `Dolore ${+p.n}/10 · ${esc(p.z || '')}`, why: [] }); });
   d.ftpH.forEach((f, i) => I.push({ d: f.date, t: String(f.created_at || ''), who: 'dati', lab: 'Soglia bici', h: `FTP ${f.ftp} W${i ? ` (prima ${d.ftpH[i - 1].ftp}, ${pc(d.ftpH[i - 1].ftp, f.ftp)})` : ''}`, why: [src(f.source)].filter(Boolean) }));
@@ -3253,7 +3269,8 @@ function vToday(d, coachView) {
   h += semCard(dec, d, false);
   h += checkinCard(d, coachView);
   const ts = sortS(d.ses.filter(s => s.date === today && !ghost(s)));
-  h += `<div class="card ses"><div class="lab">${longDate(today)}</div>${ts.length ? ts.map(s => sessionCard(s, d, coachView)).join('') : '<h3 style="margin-top:6px">Riposo</h3><p class="muted">Nessuna seduta in programma.</p>'}</div>`;
+  const xt = extrasOf(d, today);
+  h += `<div class="card ses"><div class="lab">${longDate(today)}</div>${ts.length ? ts.map(s => sessionCard(s, d, coachView)).join('') : xt.length ? '<h3 style="margin-top:6px">Nessuna seduta prevista</h3>' : '<h3 style="margin-top:6px">Riposo</h3><p class="muted">Nessuna seduta in programma.</p>'}${xt.map(a => exCard(a, d, 'Fatto oggi · ', !coachView)).join('')}</div>`;
   if (!coachView) h += d.ses.filter(s => s.date === addDays(today, -1) && isTrain(s.type)).map(s => [s, rpeAsk(s, d)]).filter(x => x[1]).map(([s, q]) => `<div class="card"><div class="lab">Ieri · ${nameOf(s)}</div>${q}</div>`).join('');
   h += changesCard(d, coachView) + (coachView ? '' : availCard(d));
   h += yesterdayCard(d) + nightCard(d) + sigCard(d) + trendsCard(d);
@@ -3282,11 +3299,24 @@ function vPlan(d, editable) {
   <div class="row" style="justify-content:center;gap:6px;margin-bottom:10px"><span class="tag">${esc(w.phase)}</span>${w.rec && !/scarico/i.test(w.phase) ? '<span class="tag">scarico</span>' : ''}<span class="tag">${esc(TEMPLATES[d.plan.template]?.nome || d.plan.template)}</span>${w.runMin ? `<span class="tag">corsa ${kmSum(d.ses.filter(s => s.date >= w.start && s.date <= addDays(w.start, 6)), d.ath.run?.pace)}</span>` : ''}</div>
   ${goalLine(d.plan)}${w.note ? `<div class="msg">${esc(w.note)}</div>` : ''}`;
   for (let i = 0; i < 7; i++) {
-    const dt = addDays(w.start, i), l = sortS(d.ses.filter(s => s.date === dt && s.status !== 'annullata'));
-    h += `<div class="day ${dt === today ? 'today' : ''} ${dt < today ? 'past' : ''}"><div class="d">${GG[i]}<small>${ddmm(dt)}</small></div><div>${l.length ? l.map(s => `<button class="sx" data-ses="${s.id}" ${editable ? '' : 'disabled'}><span class="t"><span class="k" style="background:${COL[s.type]}"></span>${l.length > 1 ? `<span class="wh">${s.slot}</span>` : ''}${nameOf(s)}${s.variant === 'ridotta' ? ' · ridotta' : ''}</span> <span class="small muted">${szT(s, d)}${s.status !== 'prevista' ? ' · ' + STN[s.status].toLowerCase() : ''}</span>${isTrain(s.type) && !isRace(s.type) ? `<div style="margin:6px 0 4px">${profSvg(s, d.ath.ftp, 36)}</div>` : ''}<div class="x">${esc(describe(s, d.ath.ftp, d.ath.lthr, d.ath.run))}</div></button>${editable && ui.edit === 's:' + s.id ? sesEditor(s, d) : ''}`).join('') : '<span class="muted">Riposo</span>'}
+    const dt = addDays(w.start, i), l = sortS(d.ses.filter(s => s.date === dt && s.status !== 'annullata')), xs = dt <= today ? extrasOf(d, dt) : [];
+    h += `<div class="day ${dt === today ? 'today' : ''} ${dt < today ? 'past' : ''}"><div class="d">${GG[i]}<small>${ddmm(dt)}</small></div><div>${l.length ? l.map(s => `<button class="sx" data-ses="${s.id}" ${editable ? '' : 'disabled'}><span class="t"><span class="k" style="background:${COL[s.type]}"></span>${l.length > 1 ? `<span class="wh">${s.slot}</span>` : ''}${nameOf(s)}${s.variant === 'ridotta' ? ' · ridotta' : ''}</span> <span class="small muted">${szT(s, d)}${s.status !== 'prevista' ? ' · ' + STN[s.status].toLowerCase() : ''}</span>${isTrain(s.type) && !isRace(s.type) ? `<div style="margin:6px 0 4px">${profSvg(s, d.ath.ftp, 36)}</div>` : ''}<div class="x">${esc(describe(s, d.ath.ftp, d.ath.lthr, d.ath.run))}</div></button>${editable && ui.edit === 's:' + s.id ? sesEditor(s, d) : ''}`).join('') : xs.length ? '' : '<span class="muted">Riposo</span>'}${xs.map(a => exLine(a)).join('')}
     ${editable ? `<button class="add" data-addses="${dt}">+ aggiungi</button>${ui.edit === 'a:' + dt ? addEditor(dt, d) : ''}` : ''}</div></div>`;
   }
   return h + '</div>';
+}
+/* attività fuori programma di un giorno: quelle non abbinate a una seduta del piano attivo */
+const extrasOf = (d, dt) => d.acts.filter(a => a.date === dt && !d.ses.some(s => s.actual?.activity_id === a.id || (a.session_id && s.id === a.session_id)));
+const exName = a => anText(a) || (isRide(a) ? 'Bici' : isRunAct(a) ? 'Corsa' : /Weight|Strength/i.test(a.type || '') ? 'Pesi' : /Walk|Hike/i.test(a.type || '') ? 'Camminata' : 'Altro sport');
+const exNum = a => `${fmMin(a.minutes || 0)}${kmTxt({ km: isRunAct(a) && a.distance ? a.distance / 1000 : 0, min: a.minutes })} · carico ${a.rpe && !isRide(a) && !isRunAct(a) ? rpeLoad(a.minutes, a.rpe) : Math.round(a.load || 0)}${a.rpe ? ` · fatica ${a.rpe}/10` : ''}`;
+const exLine = a => `<div class="exl"><span class="lab">Extra</span> <b>${esc(exName(a))}</b><br><span class="small ok">${exNum(a)}</span></div>`;
+const FIXT = a => isRunAct(a) ? ['CF', 'CL', 'CMED', 'CSOG', 'CVO2', 'CSAL'] : ['Z2', 'LUNGO', 'TEMPO', 'SS', 'SOGLIA', 'VO2', 'ANAER', 'FORZA'];
+/* riquadro di un extra; all'atleta chiede se il tipo è giusto e quanto è stata dura */
+function exCard(a, d, pre, ask) {
+  const sp = isRide(a) || isRunAct(a), t = anType(a), x = a.analysis || {}, can = ask && !d.noDyn, qt = can && sp && t && !x.fix && !x.ok && x.conf !== 'alta', L = FIXT(a), near = qt ? [t, ...L.filter(k => k !== t).sort((p, q) => Math.abs(L.indexOf(p) - L.indexOf(t)) - Math.abs(L.indexOf(q) - L.indexOf(t))).slice(0, 2)] : [];
+  return `<div class="exl" data-ex="${a.id}"><span class="lab">${pre}${pre ? 'extra' : 'Extra'}</span><br><b${pre ? ' style="font-size:18px"' : ''}>${esc(exName(a))}</b><br><span class="small ok">${exNum(a)}</span>
+  ${qt ? `<div class="lab" style="margin-top:12px">È il tipo giusto?</div><div class="row" style="gap:6px;margin-top:6px">${near.map((k, i) => `<button class="chip" data-xtype="${a.id}:${i ? k : 'ok'}">${i ? '' : 'Sì, '}${i ? NOME[k] : NOME[k].toLowerCase()}</button>`).join('')}</div>` : ''}${can && sp ? fixSel(a, d) : ''}
+  ${can && !a.rpe && exName(a) !== 'Camminata' ? `<div class="lab" style="margin-top:12px">Quanto è stata dura? Facoltativo</div><p class="small muted" style="margin:4px 0 0">1 = facilissima, 10 = il massimo che potevi dare.</p><div class="row" style="gap:6px;margin-top:6px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => `<button class="chip" data-xrpe="${a.id}:${v}" style="min-width:44px;padding:6px 8px">${v}</button>`).join('')}</div>` : ''}</div>`;
 }
 const typesOf = d => { const sp = sportsOf(d); return [...(sp.bici ? ['Z2', 'LUNGO', 'SS', 'SOGLIA', 'VO2', 'TEMPO', 'FORZA', 'ANAER', 'OPEN', 'TEST', 'PTEST1', 'GARA'] : []), ...(sp.corsa ? ['CF', 'CL', 'CATT', 'CSAL', 'CMED', 'CSOG', 'CVO2', 'CGARA', 'CTEST', 'RGARA'] : []), 'ALTRO', 'PESI']; };
 /* durata, carico e distanza di gara di una seduta scritta a mano dal coach */
@@ -3607,7 +3637,8 @@ function runKmCard(d) {
   return `<div class="card"><h3>Km di corsa a settimana</h3><p class="small muted">Blocchi di 7 giorni fino a oggi.</p>${lineSvg(km.map((v, i) => ({ i, v })), 'var(--lime)', v => Math.round(v) + ' km', null, ['8 sett. fa', 'oggi'])}<p class="small" style="margin:6px 0 0">${g.runRatio == null ? 'Il controllo della crescita parte dopo qualche settimana di corse.' : `Volume di corsa: <b class="${g.runRatio > 1.3 ? 'err' : ''}">${g.runRatio.toFixed(2).replace('.', ',')}</b> volte la settimana più alta delle 3 precedenti. Sopra 1,3 l'app riduce le corse facili.`}</p></div>`;
 }
 function vProgress(d) {
-  if (!d.plan) return `<div class="card"><p class="muted">I progressi del piano compaiono con il primo piano attivo.</p></div>` + fitCard(d) + (sportsOf(d).bici ? curveCard(d, false) : '');
+  const mine = ui.tab === 'prog' ? vActs(d, true) : '';
+  if (!d.plan) return `<div class="card"><p class="muted">I progressi del piano compaiono con il primo piano attivo.</p></div>` + mine + fitCard(d) + (sportsOf(d).bici ? curveCard(d, false) : '');
   const sp = sportsOf(d), M = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
   const weeks = d.plan.weeks.filter(w => w.start <= today);
   const wk = weeks.map((w, i) => { const l = d.ses.filter(s => s.date >= w.start && s.date <= addDays(w.start, 6)), efs = F => M(l.filter(s => F.has(s.type)).map(s => +s.actual?.ef).filter(Boolean)), g = trainSig(addDays(w.start, 7) > today ? today : addDays(w.start, 7), d.ses, d.acts); return { i, ef: efs(BIKE), ref: M(l.filter(s => ['CF', 'CL'].includes(s.type)).map(s => +s.actual?.ef).filter(Boolean)), dec: M(l.filter(s => isLong(s.type)).map(s => s.actual?.decoupling).filter(x => x != null)), ac: g.acwr }; });
@@ -3622,7 +3653,7 @@ function vProgress(d) {
   if (!sp.corsa) K.push([trend('ef'), 'Efficienza Z2']); else if (!sp.bici) K.push([trend('ref'), 'Efficienza corsa']);
   K.push([decK, 'Deriva nei lunghi']);
   return `<div class="kpi">${K.map(([v, l]) => `<div><b>${v}</b><span class="lab">${l}</span></div>`).join('')}</div>
-  <div style="height:14px"></div>${fitCard(d)}${sp.corsa ? runKmCard(d) : ''}${sp.bici ? curveCard(d, false) : ''}
+  <div style="height:14px"></div>${mine}${fitCard(d)}${sp.corsa ? runKmCard(d) : ''}${sp.bici ? curveCard(d, false) : ''}
   ${sp.corsa ? `<div class="card"><h3>Motore aerobico: corsa</h3><p class="small muted">Metri per battito nelle corse facili: se salgono, a parità di battiti vai più forte.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.ref })), 'var(--lime)', v => v.toFixed(2))}</div>` : ''}
   ${sp.bici ? `<div class="card"><h3>Motore aerobico${sp.corsa ? ': bici' : ''}</h3><p class="small muted">Efficienza nei fondi: se sale, a parità di battiti spingi più watt.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.ef })), 'var(--lime)', v => v.toFixed(2))}</div>` : ''}
   <div class="card"><h3>Durata</h3><p class="small muted">Deriva cardiaca nei lunghi. Sotto il 5% è buona.</p>${lineSvg(wk.map(x => ({ i: x.i, v: x.dec })), 'var(--or)', v => v.toFixed(1) + '%', [0, 5])}</div>
@@ -3699,7 +3730,10 @@ async function vAlerts() {
     for (const p of gp) { const a = ath.find(x => x.id === p.athlete_id), H = rh.filter(x => x.athlete_id === p.athlete_id), t = H.filter(x => x.source === 'test' && x.date >= p.start_date).map(x => x.date).sort().pop(); if (!a || !t) continue; const e = goalNow(p, a, H, null), key = p.id + t; if (!e || e.err || e.v !== 'R' || hid === key) continue; far++; const g = p.params.raceGoal;
       h += `<div class="card al medio"><div class="lab">${name(a.id)} · obiettivo · lo vedi solo tu</div><p style="margin:6px 0 10px">Dopo il test del ${ddmm(t)} l'obiettivo di ${fmTime(g.agreed || g.asked)} è improbabile: oggi vale circa ${fmTime(e.now)}. Realistico fino a ${fmTime(e.real)}.</p><div class="row"><button class="btn sec" data-open="${a.id}">Apri atleta</button><button class="btn sec" data-goalhide="${key}">Nascondi</button></div></div>`; } }
   if (!al.length && !pend.length && !far && !prop.length) h += `<div class="card"><p>Nessun avviso. Tutti gli atleti stanno seguendo il piano.</p></div>`;
-  al.forEach(a => { h += `<div class="card al ${a.level}"><div class="lab">${name(a.athlete_id)} · ${ddmm(a.date)}</div><p style="margin:6px 0 10px">${esc(a.text)}</p><div class="row"><button class="btn sec" data-open="${a.athlete_id}">Apri atleta</button>${a.kind.startsWith('focus') ? `<button class="btn sec" data-openplan="${a.athlete_id}">Vedi proposta</button>` : ''}${a.kind.startsWith('test-') ? `<button class="btn sec" data-opentest="${a.athlete_id}">Inserisci test</button>` : ''}<button class="btn sec" data-done="${a.id}">Risolto</button></div></div>`; });
+  /* dolore: valore aggiornato delle risposte e quello che l'atleta ha fatto lo stesso giorno */
+  const PA = al.filter(a => a.kind === 'dolore'), ids = [...new Set(PA.map(a => a.athlete_id))], dmin = PA.map(a => a.date).sort()[0]; let ckP = [], acP = []; if (PA.length) { ckP = await db.select('checkins', { in: { athlete_id: ids }, gte: { date: dmin } }).catch(() => []); acP = dedupActivities(await db.select('activities', { in: { athlete_id: ids }, gte: { date: dmin } }).catch(() => [])); }
+  const painHtml = a => { const p = ckP.find(c => c.athlete_id === a.athlete_id && c.date === a.date)?.answers?.dolore; if (!p) return ''; const n = +p.n || 0, z = p.z || '', L = acP.filter(x => x.athlete_id === a.athlete_id && x.date === a.date); return `<h3 style="margin:6px 0 4px;color:${n >= 7 ? 'var(--r)' : n >= 4 ? 'var(--or)' : 'var(--fg)'}">Dolore ${n} su 10${z ? ' · ' + esc(z) : ''}</h3>${n < 4 ? '<p class="small muted" style="margin:0">Ha corretto la risposta dopo l\'avviso.</p>' : ''}${L.length ? `<p style="margin:4px 0 0">${a.date === today ? 'Oggi' : 'Quel giorno'} ha fatto: ${L.map(x => `${esc(exName(x))}, ${exNum(x)}`).join('; ')}.</p>` : ''}<p class="small muted" style="margin:6px 0 10px">${n >= 4 ? 'Senti come sta prima della prossima seduta.' : ''}</p>`; };
+  al.forEach(a => { h += `<div class="card al ${a.level}"><div class="lab">${name(a.athlete_id)} · ${ddmm(a.date)}</div>${(a.kind === 'dolore' && painHtml(a)) || `<p style="margin:6px 0 10px">${esc(a.text)}</p>`}<div class="row"><button class="btn sec" data-open="${a.athlete_id}">Apri atleta</button>${a.kind.startsWith('focus') ? `<button class="btn sec" data-openplan="${a.athlete_id}">Vedi proposta</button>` : ''}${a.kind.startsWith('test-') ? `<button class="btn sec" data-opentest="${a.athlete_id}">Inserisci test</button>` : ''}<button class="btn sec" data-done="${a.id}">Risolto</button></div></div>`; });
   return h;
 }
 async function vAthletes() {
@@ -3767,15 +3801,16 @@ function diaryCard(d) {
   <table class="tbl">${row('Sedute fatte', D.length)}${row('Sedute saltate', L.length - D.length)}${row('Con recupero nei 2 giorni dopo', n(x => x.complete && (x.data?.dopo?.g1 || x.data?.dopo?.g2)))}${row('Con fatica indicata', n(x => x.data?.fatto?.fatica != null))}${row('Con dettaglio delle ripetute', n(x => x.data?.fatto?.tratti?.length))}</table>`}</div>`;
 }
 /* lavoro riconosciuto dai dati, con correzione a mano */
-const fixSel = (a, d) => !prof.is_coach || d.noDyn || !(isRide(a) || isRunAct(a)) ? '' : `<details><summary class="small muted">Correggi il tipo</summary><select data-fixact="${a.id}" data-aid="${d.ath.id}" aria-label="Tipo di attività"><option value="">Riconosciuto dall'app</option>${(isRunAct(a) ? ['CF', 'CL', 'CMED', 'CSOG', 'CVO2', 'CSAL'] : ['Z2', 'LUNGO', 'TEMPO', 'SS', 'SOGLIA', 'VO2', 'ANAER', 'FORZA']).map(t => `<option value="${t}" ${a.analysis?.fix === t ? 'selected' : ''}>${NOME[t]}</option>`).join('')}</select></details>`;
+const fixSel = (a, d) => d.noDyn || !(isRide(a) || isRunAct(a)) ? '' : `<details><summary class="small muted">Correggi il tipo</summary><select data-fixact="${a.id}" data-aid="${d.ath.id}" aria-label="Tipo di attività"><option value="">Riconosciuto dall'app</option>${FIXT(a).map(t => `<option value="${t}" ${a.analysis?.fix === t ? 'selected' : ''}>${NOME[t]}</option>`).join('')}</select></details>`;
 function recLine(a, d, s) { if (!a?.analysis || !isTrain(s.type) || isRace(s.type)) return ''; const ow = otherWork(s, a); return `<br><span class="small ${ow ? 'warn' : 'muted'}">Lavoro riconosciuto: ${esc(anText(a))}${ow ? ` · diverso dal previsto` : ''}</span>${fixSel(a, d)}`; }
-function vActs(d) {
-  const days = Array.from({ length: 14 }, (_, i) => addDays(today, -i));
-  return `<div class="card"><h3>Previsto e fatto · 14 giorni</h3>${days.map(dt => {
-    const l = sortS(d.ses.filter(s => s.date === dt && !ghost(s))), extra = d.acts.filter(a => a.date === dt && !a.session_id && !l.some(s => s.actual?.activity_id === a.id));
+function vActs(d, mine) {
+  const N = ui.an || (mine ? 7 : 14), f = ui.af || 'tutte', days = Array.from({ length: N }, (_, i) => addDays(today, -i));
+  const body = days.map(dt => {
+    const l = f === 'extra' ? [] : sortS(d.ses.filter(s => s.date === dt && !ghost(s))), extra = f === 'piano' ? [] : extrasOf(d, dt);
     if (!l.length && !extra.length) return '';
-    return `<div class="day"><div class="d">${GG[dow(dt)]}<small>${ddmm(dt)}</small></div><div>${l.map(s => { const a = s.actual || {}; return `<div style="margin-bottom:6px"><b>${nameOf(s)}</b>${s.variant === 'ridotta' ? ' (rid.)' : ''} <span class="small muted">${szT(s, d)} · carico ${s.tss || 0} prev.</span><br><span class="small ${s.status === 'fatta' ? 'ok' : 'warn'}">${s.status === 'fatta' ? `${doneT(s, a)} · carico ${Math.round(a.load || 0)}${a.ef ? ` · EF ${(+a.ef).toFixed(2)}` : ''}${a.decoupling != null ? ` · deriva ${a.decoupling}%` : ''}${a.rpe ? ` · fatica ${a.rpe}` : ''}${a.exec ? ` · esecuzione ${a.exec.score}/100` : ''}` : STN[s.status]}</span>${a.exec && a.exec.score < 85 ? `<br><span class="small muted">${esc(a.exec.note)}</span>` : ''}${recLine(d.acts.find(x => x.id === a.activity_id), d, s)}</div>`; }).join('')}${extra.map(a => `<div class="small" style="margin-top:6px"><b>Extra</b> · ${a.analysis ? esc(anText(a)) : esc(a.type)} <span class="muted">${fmMin(a.minutes || 0)}${kmTxt({ km: isRunAct(a) && a.distance ? a.distance / 1000 : 0, min: a.minutes })} · carico ${Math.round(a.load || 0)}</span>${fixSel(a, d)}</div>`).join('')}</div></div>`;
-  }).join('')}</div>`;
+    return `<div class="day"><div class="d">${GG[dow(dt)]}<small>${ddmm(dt)}</small></div><div>${l.map(s => { const a = s.actual || {}; return `<div style="margin-bottom:6px"><b>${nameOf(s)}</b>${s.variant === 'ridotta' ? ' (rid.)' : ''} <span class="small muted">${szT(s, d)} · carico ${s.tss || 0} prev.</span><br><span class="small ${s.status === 'fatta' ? 'ok' : 'warn'}">${s.status === 'fatta' ? `${doneT(s, a)} · carico ${Math.round(a.load || 0)}${a.ef ? ` · EF ${(+a.ef).toFixed(2)}` : ''}${a.decoupling != null ? ` · deriva ${a.decoupling}%` : ''}${a.rpe ? ` · fatica ${a.rpe}` : ''}${a.exec ? ` · esecuzione ${a.exec.score}/100` : ''}` : STN[s.status]}</span>${a.exec && a.exec.score < 85 ? `<br><span class="small muted">${esc(a.exec.note)}</span>` : ''}${recLine(d.acts.find(x => x.id === a.activity_id), d, s)}</div>`; }).join('')}${extra.map(a => `<div class="small" style="margin-top:6px"><b>Extra</b> · ${esc(exName(a))} <span class="muted">${exNum(a)}</span>${fixSel(a, d)}</div>`).join('')}</div></div>`;
+  }).join('');
+  return `<div class="card" id="acts"><h3>${mine ? 'Le mie attività' : 'Previsto e fatto'} · ${N} giorni</h3><div class="tabs" style="margin-top:8px">${[['tutte', 'Tutte'], ['piano', 'Piano'], ['extra', 'Extra']].map(([k, t]) => `<button class="chip" data-af="${k}" aria-pressed="${f === k}">${t}</button>`).join('')}</div>${body || '<p class="muted">Niente in questi giorni.</p>'}${N < 42 ? `<button class="btn sec" data-an="${Math.min(42, N + 14)}" style="margin-top:14px">Mostra giorni precedenti</button>` : ''}</div>`;
 }
 const focN = k => k ? FOCN[k] : 'nessuno';
 const propOf = d => planSports(d.plan)?.bici === 0 ? null : focusProposal(d.plan, d.ses, d.ath.pp, d.ppDate, today);
@@ -3877,8 +3912,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const D = b.dataset;
   if (D.tab) { ui.tab = D.tab; ui.aid = null; ui.wk = null; ui.edit = null; return render(); }
-  if (D.sub) { ui.sub = D.sub; ui.wk = null; ui.edit = null; return render(); }
-  if (D.open) { ui.tab = 'atleti'; ui.aid = D.open; ui.sub = 'oggi'; ui.choice = null; ui.plan = null; return render(); }
+  if (D.sub) { ui.an = null; ui.sub = D.sub; ui.wk = null; ui.edit = null; return render(); }
+  if (D.open) { ui.an = null; ui.tab = 'atleti'; ui.aid = D.open; ui.sub = 'oggi'; ui.choice = null; ui.plan = null; return render(); }
   if (D.openplan) { ui.tab = 'atleti'; ui.aid = D.openplan; ui.sub = 'piano'; ui.wk = null; ui.choice = null; ui.plan = null; return render(); }
   if (D.opentest) { ui.tab = 'atleti'; ui.aid = D.opentest; ui.sub = 'test'; return render(); }
   if (D.back) { ui.aid = null; return render(); }
@@ -3899,6 +3934,10 @@ document.addEventListener('click', async e => {
   if (D.skip) { await busy(() => db.update('sessions', { status: 'saltata', note: 'Segnata dall\'atleta' }, { id: D.skip })); return render(); }
   if (D.manual) { ui.edit = 'm:' + D.manual; return render(); }
   if (D.mdone) { const [id, v] = D.mdone.split(':'); const mi = +$('mmin').value || 60, mk = +$('mkm')?.value || 0; await busy(() => db.update('sessions', { status: 'fatta', actual: { min: mi, ...(mk ? { km: mk } : {}), rpe: +v, load: rpeLoad(mi, +v), kind: 'ok', manual: true } }, { id })); ui.edit = null; return render(); }
+  if (D.af) { ui.af = D.af; return render(); }
+  if (D.an) { ui.an = +D.an; return render(); }
+  if (D.xrpe) { const [id, v] = D.xrpe.split(':'); await busy(() => fn('actrpe', { id, rpe: +v }), 'Salvato'); return render(); }
+  if (D.xtype) { const [id, v] = D.xtype.split(':'); await busy(() => fn('acttype', { id, type: v }), 'Tipo salvato'); return render(); }
   if (D.hf) { ui.hf = D.hf; ui.hn = 30; return render(); }
   if (D.hn) { ui.hn = +D.hn; return render(); }
   if (D.legs) { const [id, v] = D.legs.split(':'), [s] = await db.select('sessions', { eq: { id } }); await busy(() => db.update('sessions', { actual: { ...(s.actual || {}), legs: v === '1' } }, { id }), 'Salvato'); return render(); }
