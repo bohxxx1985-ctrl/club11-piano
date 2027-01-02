@@ -226,8 +226,8 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '2.6.2';
-const APP_DATE = '01/01/2027';
+const APP_VERSION = '2.6.3';
+const APP_DATE = '02/01/2027';
 const SERVER_VERSION = '2.6.2';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
@@ -2903,7 +2903,22 @@ function showUpdate() {
   $('app').before(e);
   $('updb').onclick = async () => { $('updb').disabled = true; try { await fetch(location.href, { cache: 'reload' }); } catch (_) { } location.reload(); };
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+/* l'app resta aperta in memoria anche per giorni: la data si ricontrolla a ogni ritorno, ogni minuto e a ogni tocco */
+let dayStale = false, lastShow = Date.now();
+function newDay() {
+  if (DEMO) return false; const t = todayIn().date; if (t === today) return false;
+  today = t; dayStale = true; ui.q = {}; ui.ill = false; ui.pain = null; ui.av = null; ui.wk = null; ui.an = null; return true;
+}
+/* non si ridisegna mai sopra un modulo che si sta compilando */
+const formOpen = () => !!(ui.edit || ui.bld || ui.add || ui.choice || ui.plan || $('q_goal') || (ui.tab === 'atleti' && ui.aid && ['nuovo', 'test', 'imp'].includes(ui.sub)) || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ''));
+const unsent = () => Object.keys(ui.q || {}).length > 0 || ui.ill || !!ui.pain;
+function resume() {
+  if (!prof || document.visibilityState !== 'visible') return; const nd = newDay(), old = Date.now() - lastShow > 3e5; lastShow = Date.now();
+  if (navigator.onLine === false || formOpen()) return; if (nd || dayStale || (old && !unsent())) { if (nd) scrollTo(0, 0); render(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); resume(); } else lastShow = Date.now(); });
+addEventListener('pageshow', e => { if (e.persisted) resume(); }); addEventListener('online', () => { if (dayStale) resume(); });
+setInterval(() => { if (document.visibilityState !== 'visible' || !prof) return; lastShow = Date.now(); if ((newDay() || dayStale) && !formOpen() && navigator.onLine !== false) render(); }, 6e4);
 const verLine = () => `<p class="small muted" style="text-align:center;margin:18px 0 4px">CLUB 11 Piano · beta ${APP_VERSION} del ${APP_DATE}</p>`;
 const inviteLink = () => `${location.origin}${location.pathname}?invito=${encodeURIComponent(prof.invite_code || '')}`;
 const inviteText = () => `Ciao! Ti invito su CLUB 11 Piano, l'app per il tuo piano di allenamento.
@@ -2922,6 +2937,7 @@ function toast(m) { const t = document.createElement('div'); t.className = 'toas
 async function busy(f, okMsg) { try { const r = await f(); if (okMsg) toast(okMsg); return r; } catch (e) { toast('Errore: ' + (e.message || e)); console.error(e); } }
 
 async function render() {
+  newDay(); dayStale = false;
   $('hdate').textContent = `${GG[dow(today)]} ${ddmm(today)}${DEMO ? ' · demo' : ''}`;
   const coach = !!prof?.is_coach;
   const tabs = coach ? [['avvisi', 'Avvisi'], ['atleti', 'Atleti'], ['oggi', 'Io'], ['profilo', 'Profilo']] : [['oggi', 'Oggi'], ['piano', 'Piano'], ['prog', 'Progressi'], ['profilo', 'Profilo']];
@@ -3911,6 +3927,8 @@ function vNewPlan(d) {
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const D = b.dataset;
+  /* risposte e disponibilità toccate su una schermata di ieri: prima si mostra il giorno giusto */
+  if (prof) { newDay(); if (dayStale && (D.q || D.avd || ['checkin', 'ill', 'availsave'].includes(D.act))) { toast('È iniziato un nuovo giorno: schermata aggiornata'); return render(); } }
   if (D.tab) { ui.tab = D.tab; ui.aid = null; ui.wk = null; ui.edit = null; return render(); }
   if (D.sub) { ui.an = null; ui.sub = D.sub; ui.wk = null; ui.edit = null; return render(); }
   if (D.open) { ui.an = null; ui.tab = 'atleti'; ui.aid = D.open; ui.sub = 'oggi'; ui.choice = null; ui.plan = null; return render(); }
