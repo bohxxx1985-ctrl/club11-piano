@@ -226,9 +226,9 @@ textarea{width:100%;min-height:70px}
 <nav><div id="nav"></div></nav>
 <script type="module">
 /* Versioni: APP_VERSION cambia a ogni aggiornamento dell'app; SERVER_VERSION solo quando cambia la funzione c11 */
-const APP_VERSION = '2.6.3';
+const APP_VERSION = '2.6.4';
 const APP_DATE = '02/01/2027';
-const SERVER_VERSION = '2.6.2';
+const SERVER_VERSION = '2.6.4';
 
 /* CLUB 11 PIANO · motore condiviso (app web e funzione server)
    Tutte le date sono stringhe 'AAAA-MM-GG'. Nessuna dipendenza esterna. */
@@ -1553,6 +1553,16 @@ function fitness(acts, today, loads = {}) {
   const n = ser[ser.length - 1], o = ser[ser.length - 29], tsb = n.tot - n.atl, r = n.tot > 0 ? tsb / n.tot : 0;
   return { now: n, delta: o ? { tot: n.tot - o.tot, bici: n.bici - o.bici, corsa: n.corsa - o.corsa, altro: n.altro - o.altro } : null, tsb, days: ser.length, ready: ser.length >= 42, state: r < -.45 ? 'troppo' : r < -.08 ? 'produttivo' : r < .25 ? 'fresco' : 'in calo', series: ser };
 }
+/* carico delle sedute corretto con la fatica scritta dall'atleta */
+const sesLoads = ses => { const o = {}; ses.forEach(x => { const a = x.actual; if (a?.activity_id && a.rpe && a.load != null) o[a.activity_id] = +a.load; }); return o; };
+/* forma al mattino: solo i giorni prima di "day", così non cambia con l'allenamento di oggi. Calcolata dalle attività
+   senza doppioni e non da Intervals. La fatica si pesa in rapporto alla fitness: 100 fino al 5%, 50 al 45%, 0 all'85% */
+function formAt(acts, day, loads = {}) {
+  const L = acts.filter(a => a.date < day), drop = new Set(), O = L.filter(a => !isRide(a) && !isRunAct(a) && tmin(a) != null);
+  for (let i = 0; i < O.length; i++) for (let j = i + 1; j < O.length; j++) { const a = O[i], b = O[j]; if (a.date !== b.date || drop.has(a.id) || drop.has(b.id)) continue; const ta = tmin(a), tb = tmin(b), A = a.minutes || 0, B = b.minutes || 0; if (Math.min(ta + A, tb + B) - Math.max(ta, tb) >= Math.min(A, B) * .6) drop.add(loads[a.id] != null || (loads[b.id] == null && (+a.load || 0) >= (+b.load || 0)) ? b.id : a.id); }
+  const f = fitness(L.filter(a => !drop.has(a.id)), day, loads); if (!f) return { days: 0, ready: false, tsb: null, fit: null, score: null };
+  const r = f.tsb / Math.max(30, f.now.tot); return { days: f.days, ready: f.ready, tsb: f.tsb, fit: f.now.tot, score: f.ready ? Math.max(0, Math.min(100, 100 + (r + .05) * 125)) : null };
+}
 
 /* ============================================================ attività: abbinamento previsto / fatto */
 const RIDE = /Ride|Cycling|Bike/i, STRENGTH = /Weight|Strength/i;
@@ -1714,6 +1724,7 @@ const RW = { hrv: .15, hrv7: .15, sleep: .15, sleep3: .1, hrs: .05, fc: .1, form
 const RL = { hrv: 'HRV della notte', hrv7: 'HRV andamento 7 giorni', sleep: 'Sonno stanotte', sleep3: 'Sonno ultime 3 notti', hrs: 'Ore dormite su fabbisogno', fc: 'FC a riposo', forma: 'Forma (carico recente)', risp: 'Risposta all\'allenamento', dom: 'Domande del mattino' };
 const QS = [['sonno', 'Qualità del sonno', 'pessima', 'ottima'], ['energia', 'Energia', 'a pezzi', 'fresco'], ['gambe', 'Gambe', 'doloranti', 'sciolte'], ['stress', 'Stress lavoro e vita', 'altissimo', 'rilassato']];
 /* W: oggetto data → riga di benessere (hrv, rhr, sleep_secs, sleep_score, respiration, ctl, atl) */
+const scoreOf = comp => { let wt = 0, tt = 0; for (const k in RW) { if (comp[k] == null) continue; tt += RW[k] * comp[k]; wt += RW[k]; } return wt ? Math.round(tt / wt) : null; };
 function readiness(today, W, checkin, sig, opt = {}) {
   const d = W[today] || {}, prev = n => Array.from({ length: n }, (_, i) => W[addDays(today, -1 - i)]).filter(Boolean);
   const comp = {}, info = {};
@@ -1731,8 +1742,7 @@ function readiness(today, W, checkin, sig, opt = {}) {
   if (d.sleep_secs > 0 && d.sleep_score > 0) comp.hrs = clamp(d.sleep_secs / 3600 / need * 100, 0, 100);
   const r7 = prev(7).map(x => x.rhr).filter(x => x > 0);
   if (d.rhr > 0 && r7.length >= 3) { const a = avg(r7); comp.fc = clamp(100 - Math.max(0, d.rhr - a) * 10, 0, 100); info.rhrAvg = Math.round(a); }
-  const fw = d.ctl != null ? d : prev(1)[0];
-  if (fw && fw.ctl != null && fw.atl != null) { const tsb = fw.ctl - fw.atl; comp.forma = clamp(100 + Math.min(0, tsb - 5) * 2.5, 0, 100); info.tsb = Math.round(tsb); }
+  if (opt.form) { info.formDays = opt.form.days; if (opt.form.score != null) { comp.forma = opt.form.score; info.tsb = Math.round(opt.form.tsb); info.fit = Math.round(opt.form.fit); } }
   if (sig?.score != null) comp.risp = sig.score;
   const ans = checkin?.answers ? Object.values(checkin.answers).filter(x => x >= 1) : [];
   if (ans.length) comp.dom = (avg(ans) - 1) / 4 * 100;
@@ -1741,9 +1751,8 @@ function readiness(today, W, checkin, sig, opt = {}) {
     const a = ans.length ? avg(ans) : null, sem = checkin?.ill ? 'R' : a == null ? null : ans.some(x => x === 1) || a < 2 ? 'R' : a < 2.75 ? 'Y' : 'G';
     return { score: null, sem, comp: {}, info, respUp: 0, alarm: false, enough: !!checkin?.ill };
   }
-  let wt = 0, tt = 0; for (const k in RW) { if (comp[k] == null) continue; tt += RW[k] * comp[k]; wt += RW[k]; }
-  if (!wt) return { score: null, sem: checkin?.ill ? 'R' : null, comp, info, alarm: false, enough: false };
-  const score = Math.round(tt / wt);
+  const score = scoreOf(comp);
+  if (score == null) return { score: null, sem: checkin?.ill ? 'R' : null, comp, info, alarm: false, enough: false };
   let so = score >= 75 ? 'G' : score >= 55 ? 'Y' : 'R';
   const rp = prev(7).map(x => x.respiration).filter(x => x > 0);
   const respUp = d.respiration > 0 && rp.length >= 3 ? +(d.respiration - avg(rp)).toFixed(1) : 0, alarm = respUp >= 1;
@@ -2263,10 +2272,10 @@ async function syncAthlete(db, iv, aid, opt = {}) {
   if (Array.isArray(wl) && wl.length) await db.upsert('wellness', wl.map(w => mapWellness(aid, w)), 'athlete_id,date');
   /* la prima volta si scaricano 180 giorni, per calcolare la fitness */
   const older = await db.select('activities', { eq: { athlete_id: aid }, gte: { date: addDays(today, -180) }, lte: { date: addDays(today, -60) } });
-  const al = await iv.get(`/athlete/${iid}/activities?oldest=${older.length ? from : addDays(today, -180)}&newest=${today}`);
+  const al = await iv.get(`/athlete/${iid}/activities?oldest=${older.length && !opt.force ? from : addDays(today, -180)}&newest=${today}`);
   if (Array.isArray(al) && al.length) for (let i = 0; i < al.length; i += 200) await saveActs(db, al.slice(i, i + 200).map(a => mapActivity(aid, a)));
   const W = {}; (await db.select('wellness', { eq: { athlete_id: aid }, gte: { date: from } })).forEach(w => W[w.date] = w);
-  const acts = dedupActivities(await db.select('activities', { eq: { athlete_id: aid }, gte: { date: from } }));
+  const acts180 = dedupActivities(await db.select('activities', { eq: { athlete_id: aid }, gte: { date: addDays(today, -180) } })), acts = acts180.filter(a => a.date >= from);
   const [plan] = await db.select('plans', { eq: { athlete_id: aid, status: 'attivo' } });
   const out = { today, wellness: wl?.length || 0, activities: al?.length || 0, log };
   if (!plan) { await db.update('athletes', { last_sync: new Date().toISOString(), sync_error: null }, { id: aid }); out.note = 'Nessun piano attivo'; return out; }
@@ -2319,7 +2328,7 @@ async function syncAthlete(db, iv, aid, opt = {}) {
   }
 
   /* 4. decisione del mattino */
-  const r = readiness(today, W, checkin, sig, { need: sleepNeed(today, W, acts, ath.questionnaire?.age).need });
+  const r = readiness(today, W, checkin, sig, { need: sleepNeed(today, W, acts, ath.questionnaire?.age).need, form: formAt(acts180, today, sesLoads(ses)) });
   const todaySes = ses.filter(s => s.date === today);
   const started = todaySes.some(s => s.status === 'fatta');
   const lastAct = acts.filter(a => a.date < today).map(a => a.date).sort().pop() || null;
@@ -2353,6 +2362,16 @@ async function syncAthlete(db, iv, aid, opt = {}) {
       await db.upsert('decisions', [dec], 'athlete_id,date'); decs[today] = dec;
     }
   } else if (weekMsg != null && dec && dec.week_msg == null) await db.update('decisions', { week_msg: weekMsg }, { athlete_id: aid, date: today });
+
+  /* dati vecchi arrivati dopo la decisione (storico importato, doppioni tolti): si correggono Forma e punteggio, la seduta decisa resta */
+  if (dec && dec.enough !== false && dec.score != null && dec.components?.comp && r.score != null) {
+    const c0 = dec.components, comp = { ...c0.comp }, q = v => v == null ? -1 : Math.round(v);
+    if (q(comp.forma) !== q(r.comp.forma)) {
+      if (r.comp.forma == null) delete comp.forma; else comp.forma = r.comp.forma;
+      const info = { ...c0.info, tsb: r.info.tsb ?? null, fit: r.info.fit ?? null, formDays: r.info.formDays ?? null }, was = c0.info?.was ?? dec.score, score = scoreOf(comp); if (score !== was) info.was = was; else delete info.was;
+      dec = { ...dec, score, components: { ...c0, comp, info } }; await db.update('decisions', { score, components: dec.components }, { athlete_id: aid, date: today }); decs[today] = dec; log.push('Forma corretta');
+    }
+  }
 
   /* 5. seduta del giorno su Intervals (che la passa a Zwift e MyWhoosh) */
   out.push = await pushToday(db, iv, ath, ses, today);
@@ -3077,7 +3096,7 @@ async function vAthleteHome(aid) {
 function semCard(dec, d, compact) {
   if (!dec || dec.sem == null || (dec.enough === false && dec.score != null)) return `<div class="card"><h3>Prontezza</h3><p class="muted">In attesa dei dati della notte da Intervals.icu. Rispondi alle domande qui sotto, oppure aggiorna.</p><button class="btn sec" data-act="sync" data-id="${d.ath.id}">Aggiorna ora</button></div>`;
   const c = dec.components || {}, comp = c.comp || {}, info = c.info || {}, col = SEMC[dec.sem] || 'var(--mu)';
-  const rows = Object.keys(RW).filter(k => comp[k] != null).map(k => { const v = Math.round(comp[k]); const ex = k === 'forma' && info.tsb != null ? ` · TSB ${info.tsb >= 0 ? '+' : ''}${info.tsb}` : k === 'hrv7' && info.hrv7 ? ` · media ${info.hrv7} ms` : k === 'sleep3' && info.sleep3 ? ` · media ${info.sleep3}` : ''; return `<div class="rbr"><span>${RL[k]}<em>${Math.round(RW[k] * 100)}%${ex}</em></span><i><b style="width:${v}%;background:${v >= 75 ? 'var(--g)' : v >= 55 ? 'var(--y)' : 'var(--r)'}"></b></i><strong>${v}</strong></div>`; }).join('');
+  const rows = Object.keys(RW).filter(k => comp[k] != null).map(k => { const v = Math.round(comp[k]); const ex = k === 'forma' && info.tsb != null ? ` · TSB ${info.tsb >= 0 ? '+' : ''}${info.tsb}${info.fit != null ? ` su fitness ${info.fit}` : ''}` : k === 'hrv7' && info.hrv7 ? ` · media ${info.hrv7} ms` : k === 'sleep3' && info.sleep3 ? ` · media ${info.sleep3}` : ''; return `<div class="rbr"><span>${RL[k]}<em>${Math.round(RW[k] * 100)}%${ex}</em></span><i><b style="width:${v}%;background:${v >= 75 ? 'var(--g)' : v >= 55 ? 'var(--y)' : 'var(--r)'}"></b></i><strong>${v}</strong></div>`; }).join('') + (comp.forma == null && info.formDays != null ? `<p class="small muted" style="margin:10px 0 0">Forma in costruzione: ${info.formDays} giorni di dati su 42. Per ora non conta nel punteggio.</p>` : '') + (info.was != null ? `<p class="small muted" style="margin:10px 0 0">Punteggio corretto con i nuovi dati: prima era ${info.was}. Il colore e la seduta decisi stamattina restano.</p>` : '');
   return `<div class="card"><div class="sem"><div class="dot" style="border-color:${col}"><div><b>${dec.score ?? '–'}</b><small>${dec.score == null && dec.enough === false ? 'mancano dati' : 'prontezza'}</small></div></div>
   <div><h2 style="color:${col}">${SEMN[dec.sem] || '–'}</h2><div>${d.ad?.some(a => a.kind === 'dolore' && a.date === today && a.status === 'applicata') ? 'Prontezza a parte, oggi si alleggerisce per il dolore segnalato' : dec.sem === 'R' && sportsOf(d).corsa ? 'Oggi recupero: la corsa dura si salta' + (sportsOf(d).bici ? ', quella in bici si sposta' : '') : SEMT[dec.sem] || ''}</div>${dec.status === 'in_attesa' ? '<p class="tag hl" style="margin-top:8px">In attesa del coach</p>' : ''}</div>
   ${dec.status === 'in_attesa' ? '<p class="small muted" style="grid-column:1/-1;margin:0">Proposta dell\'app, in attesa del coach. Finché non risponde vale il piano originale.</p>' : ''}${(dec.messages || []).length ? `<div style="grid-column:1/-1">${dec.messages.filter(m => !(/come da piano/.test(m) && d.ad?.some(a => a.kind === 'dolore' && a.date === today && a.status === 'applicata'))).map(m => `<div class="msg">${esc(m)}</div>`).join('')}</div>` : ''}
@@ -3631,7 +3650,7 @@ function lineSvg(pts, col, fmtv, band, ends) {
 }
 /* fitness: media del carico su 42 giorni, divisa per sport */
 function fitCard(d) {
-  const lo = {}; d.ses.forEach(x => { const a = x.actual; if (a?.activity_id && a.rpe && a.load != null) lo[a.activity_id] = +a.load; });
+  const lo = sesLoads(d.ses);
   const f = fitness(d.acts, today, lo); if (!f) return '';
   if (!f.ready) return `<div class="card"><h3>Fitness</h3><p><b>In costruzione</b>: ${f.days} giorni di dati su 42.</p><p class="small muted">Serve un mese e mezzo di attività per un valore affidabile.</p></div>`;
   const sp = sportsOf(d), N = f.now, D1 = f.delta, sg = v => `${v > 0 ? '+' : ''}${Math.round(v)}`, col = v => Math.round(v) > 0 ? 'up' : Math.round(v) < 0 ? 'dn' : '';
@@ -3796,15 +3815,16 @@ function vData(d) {
   const hasResp = false; /* la respirazione è nella scheda Oggi e negli avvisi */
   const QL = { sonno: 'S', energia: 'E', gambe: 'G', stress: 'St' };
   const qc = v => v >= 4 ? 'var(--g)' : v >= 3 ? 'var(--y)' : 'var(--r)';
+  const lo = sesLoads(d.ses);
   const rows = days.map(dt => {
-    const w = d.W[dt] || {}, dc = d.decs[dt], c = d.ck[dt];
+    const fo = formAt(d.acts, dt, lo), w = d.W[dt] || {}, dc = d.decs[dt], c = d.ck[dt];
     let ans = '';
     if (c) {
       const v = QS.map(([k]) => c.answers?.[k]).filter(x => x >= 1), m = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
       ans = `${m != null ? `<b style="color:${qc(m)}">${m.toFixed(1)}</b>` : ''}${c.ill ? ' <span class="err">malanno</span>' : ''}${c.answers?.dolore ? ` <span class="${c.answers.dolore.n >= 4 ? 'err' : 'warn'}">dolore ${c.answers.dolore.n}</span>` : ''}${v.length ? `<br><span class="muted" style="font-size:10px">${QS.filter(([k]) => c.answers?.[k]).map(([k]) => QL[k] + c.answers[k]).join(' ')}</span>` : ''}`;
     }
     const sl = [w.sleep_score ? Math.round(w.sleep_score) : null, w.sleep_secs ? (w.sleep_secs / 3600).toFixed(1) + 'h' : null].filter(Boolean).join(' · ');
-    return `<tr><td style="white-space:nowrap">${GG[dow(dt)].slice(0, 2)} ${ddmm(dt)}</td><td style="white-space:nowrap">${dc ? `<span class="pill" style="background:${SEMC[dc.sem]}"></span>${dc.score ?? ''}` : ''}</td><td>${w.hrv ? Math.round(w.hrv) : ''}</td><td>${w.rhr ? Math.round(w.rhr) : ''}</td><td style="white-space:nowrap">${sl}</td>${hasResp ? `<td>${w.respiration || ''}</td>` : ''}<td>${w.ctl != null ? Math.round(w.ctl - w.atl) : ''}</td><td>${ans}</td></tr>`;
+    return `<tr><td style="white-space:nowrap">${GG[dow(dt)].slice(0, 2)} ${ddmm(dt)}</td><td style="white-space:nowrap">${dc ? `<span class="pill" style="background:${SEMC[dc.sem]}"></span>${dc.score ?? ''}` : ''}</td><td>${w.hrv ? Math.round(w.hrv) : ''}</td><td>${w.rhr ? Math.round(w.rhr) : ''}</td><td style="white-space:nowrap">${sl}</td>${hasResp ? `<td>${w.respiration || ''}</td>` : ''}<td>${fo.ready ? Math.round(fo.tsb) : ''}</td><td>${ans}</td></tr>`;
   }).join('');
   return `<div class="card"><h3>Benessere · 21 giorni</h3><div class="scroll"><table class="tbl"><tr><th>Giorno</th><th>Pront.</th><th>HRV</th><th>FC</th><th>Sonno</th>${hasResp ? '<th>Resp.</th>' : ''}<th>TSB</th><th>Risp.</th></tr>${rows}</table></div>
   <p class="small muted" style="margin-top:8px">Sonno: punteggio · ore dormite. Risp.: media delle risposte del mattino da 1 a 5 (verde 4-5, giallo 3, rosso sotto 3), sotto il dettaglio: S sonno, E energia, G gambe, St stress.</p></div>` + trendsCard(d) + sigCard(d) + diaryCard(d);
